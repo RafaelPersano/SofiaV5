@@ -2747,18 +2747,18 @@ const TorsoClothing: React.FC<TorsoClothingProps> = ({
             {/* Relaxed tucked hand & curled fingers for crossed-arms pose */}
             {activeRestHand === 'cross' && (
               <g
-                transform={`translate(${(arm.wx + (isLeft ? 3 : -3)).toFixed(1)} ${arm.wy.toFixed(1)}) rotate(${isLeft ? -14 : 14})`}
+                transform={`translate(${(arm.wx + (isLeft ? 3.5 : -3.5)).toFixed(1)} ${arm.wy.toFixed(1)}) rotate(${isLeft ? -14 : 14})`}
               >
-                <ellipse cx="0" cy="0" rx={isMale ? '11.4' : '8.0'} ry={isMale ? '7.8' : '5.6'} fill={skinColor} stroke={armOutline} strokeWidth="0.65" />
-                <ellipse cx="0" cy="0" rx={isMale ? '11.4' : '8.0'} ry={isMale ? '7.8' : '5.6'} fill={`url(#${armGradId})`} opacity="0.62" />
+                <ellipse cx="0" cy="0" rx={isMale ? '11.4' : '10.6'} ry={isMale ? '7.8' : '7.4'} fill={skinColor} stroke={armOutline} strokeWidth="0.65" />
+                <ellipse cx="0" cy="0" rx={isMale ? '11.4' : '10.6'} ry={isMale ? '7.8' : '7.4'} fill={`url(#${armGradId})`} opacity="0.62" />
                 <path
-                  d={isMale ? 'M -4.2,-5.4 L -4.2,5.0 M 0,-6.0 L 0,5.6 M 4.2,-5.2 L 4.2,4.8' : 'M -3.0,-3.8 L -3.0,3.6 M 0,-4.4 L 0,4.0 M 3.0,-3.6 L 3.0,3.4'}
+                  d={isMale ? 'M -4.2,-5.4 L -4.2,5.0 M 0,-6.0 L 0,5.6 M 4.2,-5.2 L 4.2,4.8' : 'M -3.9,-5.0 L -3.9,4.7 M 0,-5.6 L 0,5.2 M 3.9,-4.8 L 3.9,4.6'}
                   stroke="rgba(68, 28, 16, 0.24)"
-                  strokeWidth="0.62"
+                  strokeWidth="0.66"
                   strokeLinecap="round"
                   fill="none"
                 />
-                <ellipse cx={isLeft ? '-2.2' : '2.2'} cy="-2.2" rx={isMale ? '3.6' : '2.6'} ry={isMale ? '1.8' : '1.3'} fill="rgba(255, 249, 244, 0.22)" />
+                <ellipse cx={isLeft ? '-2.2' : '2.2'} cy="-2.2" rx={isMale ? '3.6' : '3.3'} ry={isMale ? '1.8' : '1.7'} fill="rgba(255, 249, 244, 0.22)" />
               </g>
             )}
 

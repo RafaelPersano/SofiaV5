@@ -23,6 +23,7 @@ import {
   US_ONLY_REGIONS,
 } from '../utils/avatarModalities';
 import Face, { MicroExpressionKind } from './Face';
+import type { GestureChoreographyKind } from './HandGestures';
 import LiveCityVideoBackdrop from './LiveCityVideoBackdrop';
 import NewsImageMonitor from './NewsImageMonitor';
 import DebatePanel from './DebatePanel';
@@ -309,6 +310,7 @@ const TalkShowStage: React.FC<TalkShowStageProps> = ({
 
   const polemicLevel = Math.max(0, Math.min(100, talkCfg.polemicLevel ?? 65));
   const unpredictabilityLevel = Math.max(0, Math.min(100, talkCfg.unpredictabilityLevel ?? 70));
+  const surpriseLevel = Math.max(0, Math.min(100, talkCfg.surpriseLevel ?? 75));
   const persuasionLevel = Math.max(0, Math.min(100, talkCfg.persuasionLevel ?? 70));
   const originalityLevel = Math.max(0, Math.min(100, talkCfg.originalityLevel ?? 75));
   const turnsPerTopic = Math.max(2, Math.min(16, Math.round(talkCfg.turnsPerTopic ?? DEFAULT_TURNS_PER_TOPIC)));
@@ -448,6 +450,19 @@ const TalkShowStage: React.FC<TalkShowStageProps> = ({
   const [guestMicroTrigger, setGuestMicroTrigger] = useState(0);
   const [hostForcedMannerism, setHostForcedMannerism] = useState<{ kind: MicroExpressionKind; seq: number } | null>(null);
   const [guestForcedMannerism, setGuestForcedMannerism] = useState<{ kind: MicroExpressionKind; seq: number } | null>(null);
+  const [hostForcedHandGesture, setHostForcedHandGesture] = useState<{ kind: GestureChoreographyKind; seq: number } | null>(null);
+  const [hostCoffeeBreak, setHostCoffeeBreak] = useState<{ seq: number; side: 'left' | 'right'; accentColor: string } | null>(null);
+  const [guestCoffeeBreak, setGuestCoffeeBreak] = useState<{ seq: number; side: 'left' | 'right'; accentColor: string } | null>(null);
+  const [heldCoffeeCup, setHeldCoffeeCup] = useState<{ host: boolean; guest: boolean }>({ host: false, guest: false });
+  const coffeeSipActiveRef = useRef<boolean>(false);
+  const lastCoffeeSipAtRef = useRef<number>(0);
+  const coffeeSipTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const handleHostCupHeldChange = useCallback((held: boolean) => {
+    setHeldCoffeeCup((prev) => (prev.host === held ? prev : { ...prev, host: held }));
+  }, []);
+  const handleGuestCupHeldChange = useCallback((held: boolean) => {
+    setHeldCoffeeCup((prev) => (prev.guest === held ? prev : { ...prev, guest: held }));
+  }, []);
   const [hostContextText, setHostContextText] = useState('');
   const [guestContextText, setGuestContextText] = useState('');
   const [partnerLookMode, setPartnerLookMode] = useState<'auto' | 'host-to-guest' | 'guest-to-host' | 'mutual'>('auto');
@@ -718,15 +733,44 @@ const TalkShowStage: React.FC<TalkShowStageProps> = ({
 
   // When debate rulers change mid-show, invalidate any prefetched turn so the very next speech uses the new mood immediately
   const prevMoodKeyRef = useRef(
-    `${polemicLevel}-${unpredictabilityLevel}-${persuasionLevel}-${originalityLevel}-${turnsPerTopic}`
+    `${polemicLevel}-${unpredictabilityLevel}-${surpriseLevel}-${persuasionLevel}-${originalityLevel}-${turnsPerTopic}`
   );
   useEffect(() => {
-    const key = `${polemicLevel}-${unpredictabilityLevel}-${persuasionLevel}-${originalityLevel}-${turnsPerTopic}`;
+    const key = `${polemicLevel}-${unpredictabilityLevel}-${surpriseLevel}-${persuasionLevel}-${originalityLevel}-${turnsPerTopic}`;
     if (prevMoodKeyRef.current !== key) {
       prevMoodKeyRef.current = key;
       invalidatePrefetch();
     }
-  }, [polemicLevel, unpredictabilityLevel, persuasionLevel, originalityLevel, turnsPerTopic, invalidatePrefetch]);
+  }, [polemicLevel, unpredictabilityLevel, surpriseLevel, persuasionLevel, originalityLevel, turnsPerTopic, invalidatePrefetch]);
+
+  // Periodically have the listening host/guest stand up, grab their coffee cup with their hand, sip, and put it back (>= 2 turns)
+  useEffect(() => {
+    if (!activeSpeaker || turns.length < 2) return;
+    const listener: 'host' | 'guest' = activeSpeaker === 'host' ? 'guest' : 'host';
+    const now = Date.now();
+    if (coffeeSipActiveRef.current || now - lastCoffeeSipAtRef.current < 18000) return;
+    const delayTimer = setTimeout(() => {
+      if (!isMountedRef.current || coffeeSipActiveRef.current) return;
+      coffeeSipActiveRef.current = true;
+      lastCoffeeSipAtRef.current = Date.now();
+      if (listener === 'host') {
+        setHostCoffeeBreak((prev) => ({ seq: (prev?.seq ?? 0) + 1, side: 'right', accentColor: '#38BDF8' }));
+      } else {
+        setGuestCoffeeBreak((prev) => ({ seq: (prev?.seq ?? 0) + 1, side: 'left', accentColor: '#F59E0B' }));
+      }
+      if (coffeeSipTimerRef.current) clearTimeout(coffeeSipTimerRef.current);
+      coffeeSipTimerRef.current = setTimeout(() => {
+        coffeeSipActiveRef.current = false;
+      }, 6900);
+    }, 1050);
+    return () => clearTimeout(delayTimer);
+  }, [activeSpeaker, turns.length]);
+
+  useEffect(() => {
+    return () => {
+      if (coffeeSipTimerRef.current) clearTimeout(coffeeSipTimerRef.current);
+    };
+  }, []);
 
   // Reset camera to wide immediately if user turns director cameras OFF
   useEffect(() => {
@@ -1109,6 +1153,7 @@ const TalkShowStage: React.FC<TalkShowStageProps> = ({
       const hostVoice = hostVoiceRef.current;
       const curPolemic = Math.max(0, Math.min(100, cfg.polemicLevel ?? 65));
       const curUnpred = Math.max(0, Math.min(100, cfg.unpredictabilityLevel ?? 70));
+      const curSurprise = Math.max(0, Math.min(100, cfg.surpriseLevel ?? 75));
       const curPersuasion = Math.max(0, Math.min(100, cfg.persuasionLevel ?? 70));
       const curOriginality = Math.max(0, Math.min(100, cfg.originalityLevel ?? 75));
 
@@ -1144,6 +1189,7 @@ const TalkShowStage: React.FC<TalkShowStageProps> = ({
           userFollowUp,
           polemicLevel: curPolemic,
           unpredictabilityLevel: curUnpred,
+          surpriseLevel: curSurprise,
           persuasionLevel: curPersuasion,
           originalityLevel: curOriginality,
           regionId: cfg.regionId ?? 'sp-paulista',
@@ -1642,6 +1688,20 @@ const TalkShowStage: React.FC<TalkShowStageProps> = ({
 
         clearDirectorTimers();
         consecutiveErrorCountRef.current = 0;
+
+        // When Sofia finishes a sharp, happy, or surprising turn ("lacra no debate"), trigger her "plena" chin pose!
+        if (
+          speaker === 'host' &&
+          (newTurn.sentiment === Sentiment.HAPPY ||
+            surpriseLevel >= 60 ||
+            polemicLevel >= 55 ||
+            updatedHistory.length % 2 === 1)
+        ) {
+          setHostForcedHandGesture((prev) => ({
+            kind: 'plena_chin',
+            seq: (prev?.seq ?? 0) + 1,
+          }));
+        }
 
         if (userFollowUpTurnsRef.current > 0) {
           userFollowUpTurnsRef.current -= 1;
@@ -2609,7 +2669,7 @@ const TalkShowStage: React.FC<TalkShowStageProps> = ({
                     ? 'bg-amber-500/25 text-amber-100 border-amber-400/70'
                     : 'bg-slate-900 hover:bg-slate-800 text-amber-300 border-slate-700'
                 }`}
-                title={`Deboche ${polemicLevel}% · Surpresa ${unpredictabilityLevel}% · Persuasão ${persuasionLevel}% · Originalidade ${originalityLevel}% · ${turnsPerTopic} falas/assunto`}
+                title={`Deboche ${polemicLevel}% · Surpresa ${surpriseLevel}% · Imprevisibilidade ${unpredictabilityLevel}% · Persuasão ${persuasionLevel}% · Originalidade ${originalityLevel}% · ${turnsPerTopic} falas/assunto`}
               >
                 Réguas
               </button>
@@ -3212,6 +3272,28 @@ const TalkShowStage: React.FC<TalkShowStageProps> = ({
 
               <div>
                 <div className="flex items-center justify-between text-[11px] mb-0.5">
+                  <span className="font-semibold text-slate-200">Fator Surpresa (Reviravoltas)</span>
+                  <span className="font-bold text-fuchsia-300">{surpriseLevel}%</span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={5}
+                  value={surpriseLevel}
+                  onChange={(e) => onUpdateTalkShow({ surpriseLevel: Number(e.target.value) })}
+                  className="w-full accent-fuchsia-400 cursor-pointer"
+                  aria-label="Fator surpresa com reviravoltas e tiradas ousadas"
+                />
+                <div className="flex justify-between text-[10px] text-slate-400">
+                  <span>Seguro</span>
+                  <span>Ousado</span>
+                  <span>Plot Twist!</span>
+                </div>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between text-[11px] mb-0.5">
                   <span className="font-semibold text-slate-200">Persuasão &amp; Intensidade de Argumentos</span>
                   <span className="font-bold text-rose-300">{persuasionLevel}%</span>
                 </div>
@@ -3347,6 +3429,9 @@ const TalkShowStage: React.FC<TalkShowStageProps> = ({
                       : 32
                 }
                 handGestureTrigger={hostHandTrigger}
+                forcedHandGesture={hostForcedHandGesture}
+                coffeeBreak={hostCoffeeBreak}
+                onCoffeeCupHeldChange={handleHostCupHeldChange}
                 microExpressionTrigger={hostMicroTrigger}
                 forcedMannerism={hostForcedMannerism}
                 latestContextText={hostContextText}
@@ -3416,17 +3501,41 @@ const TalkShowStage: React.FC<TalkShowStageProps> = ({
                       strokeWidth="1.4"
                     />
 
-                    {/* Subtle studio water/coffee mugs scaled 1:1 to human hand size */}
-                    <g transform="translate(72 558)">
-                      <path d="M 12,4 C 16,4 16,12 12,12" fill="none" stroke="#38BDF8" strokeWidth="1.6" />
-                      <rect x="0" y="0" width="12" height="15" rx="2.5" fill="#0284C7" stroke="#7DD3FC" strokeWidth="0.7" />
-                      <ellipse cx="6" cy="1" rx="5.5" ry="1.6" fill="#0F172A" opacity="0.55" />
+                    {/* Steaming porcelain coffee cups ("cafezinho") resting on saucers; hidden ONLY while physically held in the reporter's hand */}
+                    {/* Host saucer + cup */}
+                    <g transform="translate(68 571)">
+                      <ellipse cx="9" cy="2" rx="11.5" ry="3.2" fill="#E2E8F0" stroke="#38BDF8" strokeWidth="0.9" />
+                      <ellipse cx="9" cy="1.2" rx="8.5" ry="2.1" fill="#CBD5E1" opacity="0.65" />
                     </g>
-                    <g transform="translate(106 558)">
-                      <path d="M 0,4 C -4,4 -4,12 0,12" fill="none" stroke="#FBBF24" strokeWidth="1.6" />
-                      <rect x="0" y="0" width="12" height="15" rx="2.5" fill="#D97706" stroke="#FDE68A" strokeWidth="0.7" />
-                      <ellipse cx="6" cy="1" rx="5.5" ry="1.6" fill="#0F172A" opacity="0.55" />
+                    {!heldCoffeeCup.host && (
+                      <g transform="translate(70 556)">
+                        <path d="M 1,3.5 C -4.2,3.5 -4.2,11.5 1,11.5" fill="none" stroke="#F8FAFC" strokeWidth="1.9" strokeLinecap="round" />
+                        <rect x="0.5" y="0.5" width="13" height="14" rx="2.8" fill="#F8FAFC" stroke="#CBD5E1" strokeWidth="0.7" />
+                        <path d="M 0.5,4.2 Q 7,6.2 13.5,4.2" fill="none" stroke="#38BDF8" strokeWidth="1.1" opacity="0.85" />
+                        <ellipse cx="7" cy="1.2" rx="6" ry="2.0" fill="#3B1D0E" />
+                        <ellipse cx="7" cy="1.0" rx="4.4" ry="1.2" fill="#7C3F1D" opacity="0.75" />
+                        <path className="coffee-steam-1" d="M 4,-1 C 2,-5 6,-9 4,-13" fill="none" stroke="rgba(255,255,255,0.72)" strokeWidth="1.15" strokeLinecap="round" />
+                        <path className="coffee-steam-2" d="M 7.5,-2 C 9.5,-6 5.5,-10 7.5,-15" fill="none" stroke="rgba(255,255,255,0.62)" strokeWidth="1.05" strokeLinecap="round" />
+                        <path className="coffee-steam-3" d="M 10.5,-1 C 8.5,-4.5 12,-8.5 10,-12" fill="none" stroke="rgba(255,255,255,0.52)" strokeWidth="0.95" strokeLinecap="round" />
+                      </g>
+                    )}
+                    {/* Guest saucer + cup */}
+                    <g transform="translate(104 571)">
+                      <ellipse cx="9" cy="2" rx="11.5" ry="3.2" fill="#E2E8F0" stroke="#F59E0B" strokeWidth="0.9" />
+                      <ellipse cx="9" cy="1.2" rx="8.5" ry="2.1" fill="#CBD5E1" opacity="0.65" />
                     </g>
+                    {!heldCoffeeCup.guest && (
+                      <g transform="translate(106 556)">
+                        <path d="M 13.5,3.5 C 18.7,3.5 18.7,11.5 13.5,11.5" fill="none" stroke="#F8FAFC" strokeWidth="1.9" strokeLinecap="round" />
+                        <rect x="0.5" y="0.5" width="13" height="14" rx="2.8" fill="#F8FAFC" stroke="#CBD5E1" strokeWidth="0.7" />
+                        <path d="M 0.5,4.2 Q 7,6.2 13.5,4.2" fill="none" stroke="#F59E0B" strokeWidth="1.1" opacity="0.85" />
+                        <ellipse cx="7" cy="1.2" rx="6" ry="2.0" fill="#3B1D0E" />
+                        <ellipse cx="7" cy="1.0" rx="4.4" ry="1.2" fill="#7C3F1D" opacity="0.75" />
+                        <path className="coffee-steam-2" d="M 4,-1 C 2,-5 6,-9 4,-13" fill="none" stroke="rgba(255,255,255,0.72)" strokeWidth="1.15" strokeLinecap="round" />
+                        <path className="coffee-steam-3" d="M 7.5,-2 C 9.5,-6 5.5,-10 7.5,-15" fill="none" stroke="rgba(255,255,255,0.62)" strokeWidth="1.05" strokeLinecap="round" />
+                        <path className="coffee-steam-1" d="M 10.5,-1 C 8.5,-4.5 12,-8.5 10,-12" fill="none" stroke="rgba(255,255,255,0.52)" strokeWidth="0.95" strokeLinecap="round" />
+                      </g>
+                    )}
 
                     {/* Left Host Broadcast Boom Microphone (rises cleanly to lower-chest height Y=442, never covering face) */}
                     <g transform="translate(46 572)">
@@ -3514,13 +3623,33 @@ const TalkShowStage: React.FC<TalkShowStageProps> = ({
                       strokeWidth="1.4"
                     />
 
-                    {/* Standing mugs scaled 1:1 */}
-                    <g transform="translate(74 499)">
-                      <rect x="0" y="0" width="11" height="14" rx="2.5" fill="#0284C7" stroke="#7DD3FC" strokeWidth="0.7" />
+                    {/* Steaming porcelain coffee cups on standing bistro table; hidden ONLY while physically held in the reporter's hand */}
+                    <g transform="translate(70 512)">
+                      <ellipse cx="8" cy="1.8" rx="10.5" ry="2.8" fill="#E2E8F0" stroke="#38BDF8" strokeWidth="0.8" />
                     </g>
-                    <g transform="translate(105 499)">
-                      <rect x="0" y="0" width="11" height="14" rx="2.5" fill="#D97706" stroke="#FDE68A" strokeWidth="0.7" />
+                    {!heldCoffeeCup.host && (
+                      <g transform="translate(71 498)">
+                        <path d="M 1,3 C -3.8,3 -3.8,10.5 1,10.5" fill="none" stroke="#F8FAFC" strokeWidth="1.7" strokeLinecap="round" />
+                        <rect x="0.5" y="0.5" width="12" height="13" rx="2.5" fill="#F8FAFC" stroke="#CBD5E1" strokeWidth="0.7" />
+                        <path d="M 0.5,4 Q 6.5,5.8 12.5,4" fill="none" stroke="#38BDF8" strokeWidth="1" opacity="0.85" />
+                        <ellipse cx="6.5" cy="1.2" rx="5.5" ry="1.8" fill="#3B1D0E" />
+                        <path className="coffee-steam-1" d="M 4,-1 C 2,-5 6,-9 4,-13" fill="none" stroke="rgba(255,255,255,0.72)" strokeWidth="1.1" strokeLinecap="round" />
+                        <path className="coffee-steam-2" d="M 8,-2 C 10,-6 6,-10 8,-14" fill="none" stroke="rgba(255,255,255,0.6)" strokeWidth="1" strokeLinecap="round" />
+                      </g>
+                    )}
+                    <g transform="translate(103 512)">
+                      <ellipse cx="8" cy="1.8" rx="10.5" ry="2.8" fill="#E2E8F0" stroke="#F59E0B" strokeWidth="0.8" />
                     </g>
+                    {!heldCoffeeCup.guest && (
+                      <g transform="translate(104 498)">
+                        <path d="M 12.5,3 C 17.3,3 17.3,10.5 12.5,10.5" fill="none" stroke="#F8FAFC" strokeWidth="1.7" strokeLinecap="round" />
+                        <rect x="0.5" y="0.5" width="12" height="13" rx="2.5" fill="#F8FAFC" stroke="#CBD5E1" strokeWidth="0.7" />
+                        <path d="M 0.5,4 Q 6.5,5.8 12.5,4" fill="none" stroke="#F59E0B" strokeWidth="1" opacity="0.85" />
+                        <ellipse cx="6.5" cy="1.2" rx="5.5" ry="1.8" fill="#3B1D0E" />
+                        <path className="coffee-steam-2" d="M 4,-1 C 2,-5 6,-9 4,-13" fill="none" stroke="rgba(255,255,255,0.72)" strokeWidth="1.1" strokeLinecap="round" />
+                        <path className="coffee-steam-3" d="M 8,-2 C 10,-6 6,-10 8,-14" fill="none" stroke="rgba(255,255,255,0.6)" strokeWidth="1" strokeLinecap="round" />
+                      </g>
+                    )}
 
                     {/* Standing Dual Broadcast Boom Microphones (rising from waist Y=512 to lower-chest Y=392) */}
                     <g transform="translate(49 512)">
@@ -3619,6 +3748,8 @@ const TalkShowStage: React.FC<TalkShowStageProps> = ({
                       : -32
                 }
                 handGestureTrigger={guestHandTrigger}
+                coffeeBreak={guestCoffeeBreak}
+                onCoffeeCupHeldChange={handleGuestCupHeldChange}
                 microExpressionTrigger={guestMicroTrigger}
                 forcedMannerism={guestForcedMannerism}
                 latestContextText={guestContextText}
@@ -3682,6 +3813,7 @@ const TalkShowStage: React.FC<TalkShowStageProps> = ({
               originalityLevel={originalityLevel}
               polemicLevel={polemicLevel}
               unpredictabilityLevel={unpredictabilityLevel}
+              surpriseLevel={surpriseLevel}
               onUpdateTalkShow={onUpdateTalkShow}
               onStartIntenseDebate={handleStartIntenseDebate}
               onToggleDebate={handleToggleDebate}

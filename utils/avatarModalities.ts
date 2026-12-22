@@ -705,6 +705,7 @@ export const DEFAULT_TALK_SHOW_CONFIG = {
   guestPersonalityNote: LUCAS_PRESET_CONFIG.personalityNote,
   polemicLevel: 65,
   unpredictabilityLevel: 70,
+  surpriseLevel: 75,
   persuasionLevel: 70,
   originalityLevel: 75,
   turnsPerTopic: 8,

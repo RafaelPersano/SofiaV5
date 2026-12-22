@@ -2844,6 +2844,7 @@ app.post('/api/talkshow/turn', async (req, res) => {
       userFollowUp = '',
       polemicLevel = 65,
       unpredictabilityLevel = 70,
+      surpriseLevel = 75,
       persuasionLevel = 70,
       originalityLevel = 75,
       regionId = 'sp-paulista',
@@ -2926,6 +2927,10 @@ app.post('/api/talkshow/turn', async (req, res) => {
     const safeUnpredictability = Math.max(
       0,
       Math.min(100, Number.isFinite(Number(unpredictabilityLevel)) ? Number(unpredictabilityLevel) : 70)
+    );
+    const safeSurprise = Math.max(
+      0,
+      Math.min(100, Number.isFinite(Number(surpriseLevel)) ? Number(surpriseLevel) : 75)
     );
     const safePersuasion = Math.max(
       0,
@@ -3045,6 +3050,15 @@ app.post('/api/talkshow/turn', async (req, res) => {
               ? `ORIGINALITY INDEX: ${safeOriginality}/100 (OFF-CLICHÉ). STRICTLY AVOID boring, repetitive, obvious talking points! Bring a surprising angle, hidden second-order consequence, or vivid everyday contrast nobody expects.`
               : `ORIGINALITY INDEX: ${safeOriginality}/100 (MAXIMUM ORIGINALITY — ZERO CLICHÉS!). BANNED: every tired cliché, textbook platitude, and repetitive talking point! Attack the topic from a counter-intuitive, razor-sharp, wildly original angle (hidden human psychology, ironic side-effect, unexpected pop-culture/daily-life analogy) that makes listeners go "I never thought of it like that!". Every turn MUST introduce a genuinely new idea!`;
 
+      const enSurprise =
+        safeSurprise <= 25
+          ? `SURPRISE FACTOR: ${safeSurprise}/100 (GROUNDED & STEADY). Keep reactions sensible and conversational.`
+          : safeSurprise <= 55
+            ? `SURPRISE FACTOR: ${safeSurprise}/100 (SPONTANEOUS SPARK). Drop 1 unexpected comparison, cheeky comeback, or personal quirk so the dialogue never feels flat.`
+            : safeSurprise <= 80
+              ? `SURPRISE FACTOR: ${safeSurprise}/100 (BOLD PLOT TWISTS!). Never sound bland or safe! Throw in a jaw-dropping hot take, sly confession, playful reversal, or vivid everyday analogy that catches ${otherName} totally off guard!`
+              : `SURPRISE FACTOR: ${safeSurprise}/100 (MAXIMUM SURPRISE — ELECTRIC & UNHINGED-SMART!). ZERO bland filler allowed! Drop a gasp-worthy reveal, sudden hilarious plot twist, audacious hypothetical ("okay, plot twist: what if..."), shameless hot take, or razor-sharp zinger that steals the whole show and makes ${otherName} react in disbelief!`;
+
       systemInstruction = `You direct a live, fast-paced modern English-language TV/podcast Talk Show between two charismatic co-hosts sitting face-to-face with genuine chemistry, razor-sharp humor, and authentic regional voice.
 Main topic: ${cleanTopic}
 - ${cleanHostName} (Co-host 1): angle -> ${cleanHostTopic || 'enthusiastic, pragmatic perspective'} | Personality: ${cleanHostPersonality}${cleanHostBio ? ` (${cleanHostBio})` : ''}
@@ -3064,6 +3078,7 @@ ${usedExpressions.length > 0 ? `- ALREADY USED RECENTLY (DO NOT REPEAT): ${usedE
 ${usedOpenings.length > 0 ? `- RECENT OPENINGS (DO NOT START THE SAME WAY): ${usedOpenings.map((o) => `"${o}"`).join(', ')}.` : ''}
 ${usedSentences.length > 0 ? `- SENTENCES ALREADY SPOKEN (NEVER REPEAT OR PARAPHRASE THESE, AND NEVER SAY ANY SENTENCE TWICE IN THE SAME TURN): ${usedSentences.map((s) => `"${s}"`).join(' | ')}.` : '- NEVER repeat the same sentence or clause twice inside your reply!'}
 ${enPolemic}
+${enSurprise}
 ${enPersuasion}
 ${enOriginality}
 ${isLineupTalkShow ? `\n${MANDATORY_LINEUP_VERIFICATION_RULE}` : ''}
@@ -3108,6 +3123,15 @@ FALA: natural spoken English line ready to be performed aloud`;
           : safeUnpredictability <= 65
             ? `NÍVEL DE IMPREVISIBILIDADE: ${safeUnpredictability}/100 (DINÂMICO & ESPONTÂNEO). Quebre a monotonia alternando o tamanho das falas, trazendo exemplos concretos atuais e perguntas que surpreendam ${otherName}.`
             : `NÍVEL DE IMPREVISIBILIDADE: ${safeUnpredictability}/100 (ALTA SURPRESA & QUEBRA DE RITMO). PROIBIDO ser previsível ou robótico! Surpreenda a audiência mudando de cadência, trazendo analogias frescas do mundo de hoje e evitando qualquer fórmula repetitiva.`;
+
+      const surpriseDirective =
+        safeSurprise <= 25
+          ? `FATOR SURPRESA: ${safeSurprise}/100 (SEGURO & CALMO). Mantenha o bate-papo leve, pé no chão e sem grandes viradas.`
+          : safeSurprise <= 55
+            ? `FATOR SURPRESA: ${safeSurprise}/100 (FAÍSCA ESPONTÂNEA). Evite conversa insossa! Traga pelo menos 1 comparação inesperada, tirada irônica ou exemplo curioso da vida real que pegue ${otherName} de surpresa.`
+            : safeSurprise <= 80
+              ? `FATOR SURPRESA: ${safeSurprise}/100 (REVIRAVOLTAS & TIRADAS OUSADAS!). PROIBIDO papo morno ou óbvio! Entregue uma opinião ousada ("vou falar o que ninguém tem coragem..."), uma analogia genial fora da curva, uma confissão bem-humorada ou uma inversão total do argumento de ${otherName} que faça a bancada reagir na hora!`
+              : `FATOR SURPRESA: ${safeSurprise}/100 (FATOR SURPRESA MÁXIMO — BANCADA PEGANDO FOGO!). PROIBIDO QUALQUER FALA INSOSSA, MORNA OU PREVISÍVEL! Entregue uma bomba retórica saborosa, uma reviravolta inesperada ("pera, e se a verdade for exatamente o avesso disso?"), uma confissão hilária, um exemplo absurdo porém real ou uma lacrada memorável de fechar o estúdio — daquelas de deixar ${otherName} de queixo caído e o público querendo o próximo corte!`;
 
       const persuasionDirective =
         safePersuasion <= 25
@@ -3187,6 +3211,7 @@ ${trendExprDirective}
 ${antiRepetitionBlock}
 ${polemicDirective}
 ${unpredictabilityDirective}
+${surpriseDirective}
 ${persuasionDirective}
 ${originalityDirective}
 ${selectedBeat ? `\nQUEBRA DE RITMO OBRIGATÓRIA DESTA FALA:\n- ${selectedBeat}` : ''}

@@ -465,6 +465,8 @@ export interface TalkShowConfig {
   polemicLevel?: number;
   /** 0 (previsível/linear) to 100 (imprevisível/brincadeiras/quebras de ritmo) */
   unpredictabilityLevel?: number;
+  /** 0 (conversa segura) to 100 (fator surpresa máximo: reviravoltas, tiradas inesperadas e confissões ousadas) */
+  surpriseLevel?: number;
   /** 0 (troca leve) to 100 (intensidade máxima de argumentos tentando convencer o outro) */
   persuasionLevel?: number;
   /** 0 (clássico/convencional) to 100 (originalidade máxima, fora do clichê e sem assuntos maçantes) */

@@ -3166,11 +3166,11 @@ const AvatarCustomizer: React.FC<AvatarCustomizerProps> = ({
                             </div>
                             <div className="flex flex-wrap gap-1">
                               {[
-                                { label: 'Mesa Educada', polemicLevel: 20, unpredictabilityLevel: 25, persuasionLevel: 40, originalityLevel: 50 },
-                                { label: 'Resenha & Humor', polemicLevel: 65, unpredictabilityLevel: 72, persuasionLevel: 65, originalityLevel: 80 },
-                                { label: 'Fora da Caixa', polemicLevel: 65, unpredictabilityLevel: 85, persuasionLevel: 80, originalityLevel: 100 },
-                                { label: 'Duelo de Argumentos', polemicLevel: 60, unpredictabilityLevel: 65, persuasionLevel: 95, originalityLevel: 85 },
-                                { label: 'Fogo no Parquinho', polemicLevel: 95, unpredictabilityLevel: 92, persuasionLevel: 95, originalityLevel: 95 },
+                                { label: 'Mesa Educada', polemicLevel: 20, unpredictabilityLevel: 25, surpriseLevel: 30, persuasionLevel: 40, originalityLevel: 50 },
+                                { label: 'Resenha & Humor', polemicLevel: 65, unpredictabilityLevel: 72, surpriseLevel: 75, persuasionLevel: 65, originalityLevel: 80 },
+                                { label: 'Fora da Caixa', polemicLevel: 65, unpredictabilityLevel: 85, surpriseLevel: 90, persuasionLevel: 80, originalityLevel: 100 },
+                                { label: 'Duelo de Argumentos', polemicLevel: 60, unpredictabilityLevel: 65, surpriseLevel: 75, persuasionLevel: 95, originalityLevel: 85 },
+                                { label: 'Fogo no Parquinho', polemicLevel: 95, unpredictabilityLevel: 92, surpriseLevel: 100, persuasionLevel: 95, originalityLevel: 95 },
                               ].map((mood) => (
                                 <button
                                   key={mood.label}
@@ -3179,6 +3179,7 @@ const AvatarCustomizer: React.FC<AvatarCustomizerProps> = ({
                                     patchTalkShow({
                                       polemicLevel: mood.polemicLevel,
                                       unpredictabilityLevel: mood.unpredictabilityLevel,
+                                      surpriseLevel: mood.surpriseLevel,
                                       persuasionLevel: mood.persuasionLevel,
                                       originalityLevel: mood.originalityLevel,
                                     })

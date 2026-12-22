@@ -23,6 +23,15 @@
       .font-orbitron {
         font-family: 'Orbitron', system-ui, sans-serif;
       }
+      @keyframes coffeeSteamRise {
+        0% { transform: translateY(2px) translateX(0px) scaleX(0.9); opacity: 0; }
+        22% { opacity: 0.72; }
+        60% { transform: translateY(-10px) translateX(2.5px) scaleX(1.1); opacity: 0.48; }
+        100% { transform: translateY(-22px) translateX(-2px) scaleX(1.25); opacity: 0; }
+      }
+      .coffee-steam-1 { animation: coffeeSteamRise 2.4s ease-out infinite; }
+      .coffee-steam-2 { animation: coffeeSteamRise 2.7s ease-out 0.8s infinite; }
+      .coffee-steam-3 { animation: coffeeSteamRise 2.2s ease-out 1.5s infinite; }
     </style>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

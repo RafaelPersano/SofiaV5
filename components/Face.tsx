@@ -80,6 +80,9 @@ interface FaceProps {
   exaggeratedExprTrigger?: number;
   forcedMannerism?: { kind: MicroExpressionKind; seq: number } | null;
   handGestureTrigger?: number;
+  forcedHandGesture?: { kind: GestureChoreographyKind; seq: number } | null;
+  coffeeBreak?: { seq: number; side: 'left' | 'right'; accentColor?: string } | null;
+  onCoffeeCupHeldChange?: (held: boolean) => void;
   danceTrigger?: number;
   latestContextText?: string;
   showTeethPreview?: boolean;
@@ -1852,6 +1855,9 @@ const Face: React.FC<FaceProps> = ({
   exaggeratedExprTrigger = 0,
   forcedMannerism = null,
   handGestureTrigger = 0,
+  forcedHandGesture = null,
+  coffeeBreak = null,
+  onCoffeeCupHeldChange,
   danceTrigger = 0,
   latestContextText = '',
   showTeethPreview = false,
@@ -1943,6 +1949,12 @@ const Face: React.FC<FaceProps> = ({
       stress: 0,
       brightness: 0,
     },
+    coffeeStandX: 0,
+    coffeeStandY: 0,
+    coffeeCupHeld: false,
+    coffeeCupSide: 'right' as 'left' | 'right',
+    coffeeCupTilt: 0,
+    coffeeCupAccent: '#38BDF8',
   }));
 
   const {
@@ -1974,6 +1986,12 @@ const Face: React.FC<FaceProps> = ({
     legPoseState,
     exprWeights,
     speechDynamics,
+    coffeeStandX,
+    coffeeStandY,
+    coffeeCupHeld,
+    coffeeCupSide,
+    coffeeCupTilt,
+    coffeeCupAccent,
   } = animFrame;
 
   // Caches head-follow props passed into <TorsoClothing> between 24fps body ticks so React.memo skips 8,600+ lines on pure 60fps lip-sync frames
@@ -2234,6 +2252,24 @@ const Face: React.FC<FaceProps> = ({
 
   const handTriggerRef = useRef(handGestureTrigger);
   handTriggerRef.current = handGestureTrigger;
+
+  const forcedHandGestureRef = useRef(forcedHandGesture);
+  forcedHandGestureRef.current = forcedHandGesture;
+  const lastForcedHandSeqRef = useRef<number>(forcedHandGesture?.seq ?? 0);
+
+  const coffeeBreakRef = useRef(coffeeBreak);
+  coffeeBreakRef.current = coffeeBreak;
+  const onCoffeeCupHeldChangeRef = useRef(onCoffeeCupHeldChange);
+  onCoffeeCupHeldChangeRef.current = onCoffeeCupHeldChange;
+  const lastCoffeeSeqRef = useRef<number>(coffeeBreak?.seq ?? 0);
+  const coffeeRuntimeRef = useRef({
+    standX: 0,
+    standY: 0,
+    cupHeld: false,
+    cupSide: 'right' as 'left' | 'right',
+    cupTilt: 0,
+    cupAccent: '#38BDF8',
+  });
 
   const handEngineRef = useRef<{
     activeKind: GestureChoreographyKind | null;
@@ -2574,6 +2610,8 @@ const Face: React.FC<FaceProps> = ({
       shoulderTilt: 0,
       torsoYaw: 0,
       bodyHeadYaw: 0,
+      coffeeStandX: 0,
+      coffeeStandY: 0,
     };
     let lastExprWeights = {
       happy: 0,
@@ -5487,6 +5525,16 @@ const Face: React.FC<FaceProps> = ({
             he.holdMs = preview ? 1950 : 1550 + Math.random() * 750;
             he.releaseMs = 520;
             break;
+          case 'plena_chin':
+            he.attackMs = 480;
+            he.holdMs = preview ? 2300 : 2150 + Math.random() * 650;
+            he.releaseMs = 560;
+            break;
+          case 'coffee_sip':
+            he.attackMs = 0;
+            he.holdMs = 6400;
+            he.releaseMs = 0;
+            return;
           default:
             he.attackMs = 500;
             he.holdMs = preview ? 1800 : 1650 + Math.random() * 1050;
@@ -5586,6 +5634,35 @@ const Face: React.FC<FaceProps> = ({
         startHandGesture(chosen, time, true);
       }
 
+      // Direct choreography trigger (e.g. Sofia's "plena / lacrou" victory pose)
+      const fhg = forcedHandGestureRef.current;
+      if (fhg && fhg.seq !== lastForcedHandSeqRef.current) {
+        lastForcedHandSeqRef.current = fhg.seq;
+        startHandGesture(fhg.kind, time, false);
+      }
+
+      // Physical coffee break trigger (stand up from chair -> reach table -> grab cup -> sip -> put back -> sit down)
+      const cbReq = coffeeBreakRef.current;
+      if (cbReq && cbReq.seq !== lastCoffeeSeqRef.current) {
+        lastCoffeeSeqRef.current = cbReq.seq;
+        coffeeRuntimeRef.current.cupSide = cbReq.side;
+        coffeeRuntimeRef.current.cupAccent = cbReq.accentColor || '#38BDF8';
+        startHandGesture('coffee_sip', time, false);
+      }
+
+      // Always default coffee runtime back to seated/released when coffee_sip isn't active
+      if (he.activeKind !== 'coffee_sip') {
+        if (coffeeRuntimeRef.current.cupHeld) {
+          coffeeRuntimeRef.current.cupHeld = false;
+          onCoffeeCupHeldChangeRef.current?.(false);
+        }
+        coffeeRuntimeRef.current.standX = lerp(coffeeRuntimeRef.current.standX, 0, 0.22);
+        coffeeRuntimeRef.current.standY = lerp(coffeeRuntimeRef.current.standY, 0, 0.22);
+        if (Math.abs(coffeeRuntimeRef.current.standX) < 0.05) coffeeRuntimeRef.current.standX = 0;
+        if (Math.abs(coffeeRuntimeRef.current.standY) < 0.05) coffeeRuntimeRef.current.standY = 0;
+        coffeeRuntimeRef.current.cupTilt = 0;
+      }
+
       if (isActivelyTalking) {
         if (he.talkingSince === 0) he.talkingSince = time;
         he.silentSince = 0;
@@ -5601,6 +5678,7 @@ const Face: React.FC<FaceProps> = ({
         k === 'hair_scratch' ||
         k === 'hair_flip' ||
         k === 'cheek_rest' ||
+        k === 'plena_chin' ||
         k === 'male_collar_adjust' ||
         k === 'female_ear_tuck' ||
         k === 'female_collarbone_poise';
@@ -5617,8 +5695,8 @@ const Face: React.FC<FaceProps> = ({
                   : ['broadcast_sweep', 'debate_counter', 'point_to_colleague', 'mic_emphasis', 'male_confident_fist', 'male_chop_emphasis', 'thumbs_up', 'open_explain', 'two_hands_frame'];
               } else {
                 pool = playfulFactor > 0.35
-                  ? ['broadcast_sweep', 'debate_counter', 'point_to_colleague', 'applause_ironic', 'shrug_playful', 'mic_emphasis', 'female_graceful_present', 'female_ear_tuck', 'hair_flip', 'ok_sign', 'two_hands_frame', 'let_me_speak']
-                  : ['broadcast_sweep', 'debate_counter', 'point_to_colleague', 'female_graceful_present', 'female_collarbone_poise', 'thumbs_up', 'open_explain', 'two_hands_frame', 'heart_chest', 'chin_think', 'let_me_speak'];
+                  ? ['broadcast_sweep', 'debate_counter', 'point_to_colleague', 'applause_ironic', 'shrug_playful', 'mic_emphasis', 'female_graceful_present', 'female_ear_tuck', 'hair_flip', 'hair_flip', 'plena_chin', 'plena_chin', 'ok_sign', 'two_hands_frame', 'let_me_speak']
+                  : ['broadcast_sweep', 'debate_counter', 'point_to_colleague', 'female_graceful_present', 'female_collarbone_poise', 'plena_chin', 'hair_flip', 'thumbs_up', 'open_explain', 'two_hands_frame', 'heart_chest', 'chin_think', 'let_me_speak'];
               }
             } else if (curSentiment === Sentiment.SAD || curSentiment === Sentiment.FEARFUL) {
               pool = isMaleNow
@@ -5627,7 +5705,7 @@ const Face: React.FC<FaceProps> = ({
             } else if (curSentiment === Sentiment.DOUBTFUL) {
               pool = isMaleNow
                 ? ['chin_think', 'chin_think', 'stop_wait_palm', 'let_me_speak', 'point_to_colleague', 'shrug_playful', 'debate_counter', 'applause_ironic', 'two_hands_balance', 'air_quotes', 'male_chop_emphasis']
-                : ['chin_think', 'chin_think', 'hair_touch', 'let_me_speak', 'stop_wait_palm', 'point_to_colleague', 'shrug_playful', 'debate_counter', 'applause_ironic', 'two_hands_balance', 'air_quotes', 'pinch_tap'];
+                : ['chin_think', 'chin_think', 'plena_chin', 'hair_touch', 'let_me_speak', 'stop_wait_palm', 'point_to_colleague', 'shrug_playful', 'debate_counter', 'applause_ironic', 'two_hands_balance', 'air_quotes', 'pinch_tap'];
             } else if (curSentiment === Sentiment.SURPRISED) {
               pool = isMaleNow
                 ? ['hands_on_head_shock', 'let_me_speak', 'stop_wait_palm', 'shrug_playful', 'broadcast_sweep', 'point_to_colleague', 'two_hands_frame', 'air_quotes']
@@ -5639,15 +5717,15 @@ const Face: React.FC<FaceProps> = ({
             } else if (playfulFactor > 0.4) {
               pool = isMaleNow
                 ? ['point_to_colleague', 'let_me_speak', 'stop_wait_palm', 'applause_ironic', 'broadcast_sweep', 'debate_counter', 'shrug_playful', 'mic_emphasis', 'male_confident_fist', 'air_quotes', 'count_sequence']
-                : ['point_to_colleague', 'let_me_speak', 'stop_wait_palm', 'applause_ironic', 'broadcast_sweep', 'debate_counter', 'shrug_playful', 'mic_emphasis', 'female_graceful_present', 'air_quotes', 'finger_ripple', 'chin_think'];
+                : ['point_to_colleague', 'let_me_speak', 'stop_wait_palm', 'applause_ironic', 'broadcast_sweep', 'debate_counter', 'shrug_playful', 'mic_emphasis', 'female_graceful_present', 'plena_chin', 'hair_flip', 'air_quotes', 'finger_ripple', 'chin_think'];
             } else if (seriousFactor > 0.45) {
               pool = isMaleNow
                 ? ['broadcast_sweep', 'debate_counter', 'let_me_speak', 'point_to_colleague', 'mic_emphasis', 'male_chop_emphasis', 'open_explain', 'two_hands_balance', 'point_idea']
-                : ['broadcast_sweep', 'debate_counter', 'let_me_speak', 'point_to_colleague', 'female_graceful_present', 'open_explain', 'two_hands_balance', 'pinch_tap', 'chin_think'];
+                : ['broadcast_sweep', 'debate_counter', 'let_me_speak', 'point_to_colleague', 'female_graceful_present', 'plena_chin', 'open_explain', 'two_hands_balance', 'pinch_tap', 'chin_think'];
             } else {
               pool = isMaleNow
                 ? ['broadcast_sweep', 'debate_counter', 'let_me_speak', 'point_to_colleague', 'stop_wait_palm', 'mic_emphasis', 'shrug_playful', 'male_chop_emphasis', 'two_hands_balance', 'count_sequence']
-                : ['broadcast_sweep', 'debate_counter', 'let_me_speak', 'point_to_colleague', 'stop_wait_palm', 'mic_emphasis', 'shrug_playful', 'female_graceful_present', 'count_sequence', 'two_hands_balance', 'chin_think'];
+                : ['broadcast_sweep', 'debate_counter', 'let_me_speak', 'point_to_colleague', 'stop_wait_palm', 'mic_emphasis', 'shrug_playful', 'female_graceful_present', 'plena_chin', 'count_sequence', 'two_hands_balance', 'chin_think'];
             }
             const filtered = pool.filter((k) => k !== he.lastKind);
             const pickPool = filtered.length > 0 ? filtered : pool;
@@ -5666,10 +5744,10 @@ const Face: React.FC<FaceProps> = ({
                 ? ['chin_think', 'chin_think', 'let_me_speak', 'applause_ironic', 'hands_on_head_shock', 'stop_wait_palm', 'shrug_playful', 'two_hands_balance', 'thumbs_up', 'temple_think']
                 : ['chin_think', 'chin_think', 'let_me_speak', 'male_collar_adjust', 'two_hands_balance', 'temple_think']
               : playfulFactor > 0.35
-                ? ['chin_think', 'chin_think', 'let_me_speak', 'hair_touch', 'applause_ironic', 'hands_on_head_shock', 'stop_wait_palm', 'shrug_playful', 'female_ear_tuck', 'cheek_rest', 'hair_flip']
+                ? ['chin_think', 'chin_think', 'plena_chin', 'hair_flip', 'let_me_speak', 'hair_touch', 'applause_ironic', 'hands_on_head_shock', 'stop_wait_palm', 'shrug_playful', 'female_ear_tuck', 'cheek_rest']
                 : seriousFactor > 0.45
-                  ? ['chin_think', 'chin_think', 'let_me_speak', 'hair_touch', 'female_collarbone_poise', 'temple_think']
-                  : ['chin_think', 'chin_think', 'let_me_speak', 'hair_touch', 'female_ear_tuck', 'cheek_rest', 'two_hands_balance'];
+                  ? ['chin_think', 'chin_think', 'plena_chin', 'let_me_speak', 'hair_touch', 'female_collarbone_poise', 'temple_think']
+                  : ['chin_think', 'chin_think', 'plena_chin', 'hair_flip', 'let_me_speak', 'hair_touch', 'female_ear_tuck', 'cheek_rest', 'two_hands_balance'];
             const filteredListen = listenPool.filter((k) => k !== he.lastKind);
             const pickListen = filteredListen.length > 0 ? filteredListen : listenPool;
             startHandGesture(pickListen[Math.floor(Math.random() * pickListen.length)], time, false);
@@ -5845,22 +5923,22 @@ const Face: React.FC<FaceProps> = ({
 
             switch (he.activeKind) {
               case 'hair_flip': {
-                // Expressive 3-phase "jogando os cabelos": scoop near cheek -> dramatic outward flick & head whip -> sassy settle!
+                // Exaggerated dramatic 3-phase "jogando os cabelos": deep scoop -> huge wide sweep & head whip -> diva settle!
                 const p = clamp(elapsed / Math.max(1, totalMs), 0, 1);
-                const scoopT = smoothstep(0.06, 0.30, p);
-                const flickT = smoothstep(0.30, 0.62, p);
-                const settleT = smoothstep(0.62, 0.92, p);
-                const whipImpulse = Math.sin(clamp((p - 0.28) / 0.36, 0, 1) * Math.PI);
-                const handX = lerp(224, 266, flickT) - settleT * 10;
-                const handY = lerp(230, 194, flickT) + settleT * 28;
-                const handRot = lerp(-24, 20, flickT) - settleT * 8;
+                const scoopT = smoothstep(0.05, 0.28, p);
+                const flickT = smoothstep(0.28, 0.60, p);
+                const settleT = smoothstep(0.60, 0.92, p);
+                const whipImpulse = Math.sin(clamp((p - 0.26) / 0.38, 0, 1) * Math.PI);
+                const handX = lerp(218, 280, flickT) - settleT * 12;
+                const handY = lerp(236, 178, flickT) + settleT * 32;
+                const handRot = lerp(-30, 28, flickT) - settleT * 10;
                 const fingers: HandArticulation = {
-                  index: { curl: lerp(0.34, 0.08, flickT), spread: lerp(-4, -15, flickT), tipBendX: -1.2 * (1 - flickT) },
-                  middle: { curl: lerp(0.30, 0.06, flickT), spread: lerp(0, -3, flickT), tipBendX: 0 },
-                  ring: { curl: lerp(0.34, 0.08, flickT), spread: lerp(5, 11, flickT), tipBendX: 0 },
-                  pinky: { curl: lerp(0.42, 0.14, flickT), spread: lerp(10, 20, flickT), tipBendX: 0 },
-                  thumb: { angle: lerp(-46, -62, flickT), curl: lerp(0.22, 0.08, flickT), oppose: 0.08 },
-                  backView: lerp(0.35, 0.12, flickT),
+                  index: { curl: lerp(0.36, 0.05, flickT), spread: lerp(-4, -18, flickT), tipBendX: -1.4 * (1 - flickT) },
+                  middle: { curl: lerp(0.32, 0.04, flickT), spread: lerp(0, -4, flickT), tipBendX: 0 },
+                  ring: { curl: lerp(0.36, 0.06, flickT), spread: lerp(6, 13, flickT), tipBendX: 0 },
+                  pinky: { curl: lerp(0.44, 0.12, flickT), spread: lerp(12, 22, flickT), tipBendX: 0 },
+                  thumb: { angle: lerp(-48, -66, flickT), curl: lerp(0.22, 0.06, flickT), oppose: 0.06 },
+                  backView: lerp(0.32, 0.08, flickT),
                 };
                 applyToSide(
                   'right',
@@ -5868,28 +5946,28 @@ const Face: React.FC<FaceProps> = ({
                   handX,
                   handY,
                   handRot,
-                  whipImpulse * 16,
-                  1.20,
+                  whipImpulse * 22,
+                  1.26,
                   true
                 );
-                // Dramatic coordinated head whip + huge lush hair sway wave + playful sassy smirk
-                const headTiltWave = lerp(8.5 * scoopT, -13.5, flickT) + settleT * 6.5;
-                const headYawWave = lerp(-10.5 * scoopT, 16.5, flickT) - settleT * 6.5;
+                // Big coordinated head whip + lush hair sway wave + confident sassy smirk
+                const headTiltWave = lerp(11.5 * scoopT, -19.5, flickT) + settleT * 9.0;
+                const headYawWave = lerp(-14.0 * scoopT, 22.0, flickT) - settleT * 8.5;
                 faceCoopTarget.headTilt = headTiltWave * coopEnv;
                 faceCoopTarget.headYaw = headYawWave * coopEnv;
-                faceCoopTarget.headPitch = (whipImpulse * 7.5 + settleT * 2.0) * coopEnv;
-                faceCoopTarget.gazeX = (flickT * -2.2 + settleT * 1.4) * coopEnv;
-                faceCoopTarget.gazeY = -0.8 * coopEnv;
-                faceCoopTarget.leftBrowY = -2.8 * coopEnv;
-                faceCoopTarget.rightBrowY = (-4.8 * flickT - 2.2) * coopEnv;
-                faceCoopTarget.mouthQuirkX = 2.6 * coopEnv * talkMouthAtten;
-                faceCoopTarget.mouthQuirkY = -1.6 * coopEnv * talkMouthAtten;
-                faceCoopTarget.mouthCornerL = -2.2 * coopEnv * talkMouthAtten;
-                faceCoopTarget.mouthCornerR = -5.6 * coopEnv * talkMouthAtten;
-                faceCoopTarget.leftLowerSquint = 0.28 * coopEnv;
-                faceCoopTarget.rightLowerSquint = 0.36 * coopEnv;
-                faceCoopTarget.eyeSquintBoost = 0.34 * coopEnv;
-                faceCoopTarget.hairImpulse = (whipImpulse * 26 - settleT * 9.5) * coopEnv;
+                faceCoopTarget.headPitch = (whipImpulse * 10.5 + settleT * 2.5) * coopEnv;
+                faceCoopTarget.gazeX = (flickT * -2.8 + settleT * 1.6) * coopEnv;
+                faceCoopTarget.gazeY = -1.0 * coopEnv;
+                faceCoopTarget.leftBrowY = -3.8 * coopEnv;
+                faceCoopTarget.rightBrowY = (-6.2 * flickT - 2.6) * coopEnv;
+                faceCoopTarget.mouthQuirkX = 3.2 * coopEnv * talkMouthAtten;
+                faceCoopTarget.mouthQuirkY = -2.1 * coopEnv * talkMouthAtten;
+                faceCoopTarget.mouthCornerL = -2.8 * coopEnv * talkMouthAtten;
+                faceCoopTarget.mouthCornerR = -6.8 * coopEnv * talkMouthAtten;
+                faceCoopTarget.leftLowerSquint = 0.34 * coopEnv;
+                faceCoopTarget.rightLowerSquint = 0.42 * coopEnv;
+                faceCoopTarget.eyeSquintBoost = 0.38 * coopEnv;
+                faceCoopTarget.hairImpulse = (whipImpulse * 42 - settleT * 14.5) * coopEnv;
                 break;
               }
 
@@ -6886,6 +6964,141 @@ const Face: React.FC<FaceProps> = ({
                 faceCoopTarget.headTilt = (isRight ? -3.6 : 3.6) * coopEnv;
                 break;
               }
+
+              case 'plena_chin': {
+                // Sofia's "plena / lacrou" victory poise: flat extended hand gracefully tucked under the chin,
+                // palm turned inward (backView: 0 -> thumb inward per mirrorX), serene proud head tilt & slight smirk!
+                const sway = Math.sin(elapsed * 0.0042);
+                const fingers: HandArticulation = {
+                  index: { curl: 0.04, spread: -1, tipBendX: 0 },
+                  middle: { curl: 0.03, spread: 0, tipBendX: 0 },
+                  ring: { curl: 0.05, spread: 1, tipBendX: 0 },
+                  pinky: { curl: 0.08, spread: 2, tipBendX: 0 },
+                  thumb: { angle: -30, curl: 0.12, oppose: 0.08 },
+                  backView: 0,
+                };
+                applyToSide(
+                  'right',
+                  fingers,
+                  162 + sway * 1.4,
+                  312 + sway * 1.0,
+                  -72 + sway * 1.8,
+                  sway * 1.2,
+                  1.14,
+                  true
+                );
+                faceCoopTarget.headTilt = (7.5 + sway * 1.2) * coopEnv;
+                faceCoopTarget.headPitch = -3.2 * coopEnv;
+                faceCoopTarget.headYaw = -4.5 * coopEnv;
+                faceCoopTarget.gazeY = -0.4 * coopEnv;
+                faceCoopTarget.leftBrowY = -2.2 * coopEnv;
+                faceCoopTarget.rightBrowY = -3.4 * coopEnv;
+                faceCoopTarget.mouthQuirkX = 1.6 * coopEnv * talkMouthAtten;
+                faceCoopTarget.mouthCornerL = -2.0 * coopEnv * talkMouthAtten;
+                faceCoopTarget.mouthCornerR = -4.6 * coopEnv * talkMouthAtten;
+                faceCoopTarget.leftLowerSquint = 0.24 * coopEnv;
+                faceCoopTarget.rightLowerSquint = 0.28 * coopEnv;
+                faceCoopTarget.eyeSquintBoost = 0.30 * coopEnv;
+                break;
+              }
+
+              case 'coffee_sip': {
+                // Physical 6-phase coffee break:
+                // 0.00-0.18 stand up from chair & lean toward center table
+                // 0.16-0.28 reach hand down to the exact saucer on the table & grab cup handle
+                // 0.28-0.46 lift hand + steaming cup up to mouth
+                // 0.46-0.63 tilt cup & head back for a real sip
+                // 0.63-0.79 lower hand + cup back onto the saucer & release
+                // 0.80-1.00 sit smoothly back down in the chair
+                const p = clamp(elapsed / Math.max(1, totalMs), 0, 1);
+                const cSide: 'left' | 'right' = coffeeRuntimeRef.current.cupSide;
+                const isR = cSide === 'right';
+                const isSeated =
+                  sceneModeRef.current === 'seated-chair' || sceneModeRef.current === 'talk-show';
+
+                const standUpT = smoothstep(0.0, 0.18, p);
+                const sitDownT = smoothstep(0.80, 0.99, p);
+                const standFactor = clamp(standUpT - sitDownT, 0, 1);
+
+                const leanTargetX = isR ? 30 : -30;
+                const standTargetY = isSeated ? -64 : -14;
+                coffeeRuntimeRef.current.standX = leanTargetX * standFactor;
+                coffeeRuntimeRef.current.standY = standTargetY * standFactor;
+
+                // Hand coordinates in Face's body-local space (moves WITH standX/standY!)
+                const restA = isR ? liveRestR : liveRestL;
+                const tableX = isR ? 268 : 32;
+                const tableY = isSeated ? 488 : 508;
+                const mouthX = isR ? 168 : 132;
+                const mouthY = 260;
+
+                const reachT = smoothstep(0.14, 0.28, p);
+                const liftT = smoothstep(0.28, 0.46, p);
+                const sipWave = Math.sin(clamp((p - 0.46) / 0.17, 0, 1) * Math.PI);
+                const putBackT = smoothstep(0.63, 0.78, p);
+                const releaseT = smoothstep(0.79, 0.96, p);
+
+                let hx = restA.x;
+                let hy = restA.y;
+                let hRot = isR ? -10 : 10;
+                let cupTilt = 0;
+
+                if (p < 0.28) {
+                  hx = lerp(restA.x, tableX, reachT);
+                  hy = lerp(restA.y, tableY, reachT);
+                  hRot = lerp(isR ? -10 : 10, isR ? -6 : 6, reachT);
+                } else if (p < 0.63) {
+                  hx = lerp(tableX, mouthX, liftT);
+                  hy = lerp(tableY, mouthY, liftT);
+                  cupTilt = (isR ? -1 : 1) * (4 + sipWave * 30);
+                  hRot = (isR ? -1 : 1) * lerp(6, 18, liftT) + cupTilt * 0.45;
+                } else if (p < 0.79) {
+                  hx = lerp(mouthX, tableX, putBackT);
+                  hy = lerp(mouthY, tableY, putBackT);
+                  cupTilt = (isR ? -1 : 1) * lerp(4, 0, putBackT);
+                  hRot = (isR ? -1 : 1) * lerp(18, 6, putBackT);
+                } else {
+                  hx = lerp(tableX, restA.x, releaseT);
+                  hy = lerp(tableY, restA.y, releaseT);
+                  hRot = lerp(isR ? -6 : 6, isR ? -10 : 10, releaseT);
+                }
+
+                const heldNow = p >= 0.27 && p < 0.785;
+                if (heldNow !== coffeeRuntimeRef.current.cupHeld) {
+                  coffeeRuntimeRef.current.cupHeld = heldNow;
+                  onCoffeeCupHeldChangeRef.current?.(heldNow);
+                }
+                coffeeRuntimeRef.current.cupTilt = cupTilt;
+
+                const gripAmount = heldNow ? 1 : p < 0.27 ? reachT * 0.75 : (1 - releaseT) * 0.6;
+                const targetHand = isR ? handRightTarget : handLeftTarget;
+                targetHand.x = hx;
+                targetHand.y = hy;
+                targetHand.rotate = hRot;
+                targetHand.wristWave = sipWave * (isR ? -4 : 4);
+                targetHand.scale = 1.12;
+                targetHand.opacity = 1;
+                targetHand.handMode = 'standard';
+                targetHand.fingers = {
+                  index: { curl: lerp(0.24, 0.74, gripAmount), spread: -2, tipBendX: 0 },
+                  middle: { curl: lerp(0.28, 0.80, gripAmount), spread: 0, tipBendX: 0 },
+                  ring: { curl: lerp(0.32, 0.84, gripAmount), spread: 2, tipBendX: 0 },
+                  pinky: { curl: lerp(0.38, 0.86, gripAmount), spread: 4, tipBendX: 0 },
+                  thumb: { angle: lerp(-22, -46, gripAmount), curl: lerp(0.22, 0.42, gripAmount), oppose: lerp(0.18, 0.62, gripAmount) },
+                  backView: lerp(0.92, 0.16, gripAmount),
+                };
+
+                // Look gently toward the table when grabbing/setting back, tilt head back during sip
+                const lookTableT = p < 0.28 ? reachT : p > 0.64 ? (1 - releaseT) * Math.sin(clamp((p - 0.64) / 0.30, 0, 1) * Math.PI) : 0;
+                faceCoopTarget.headPitch = lookTableT * 9.5 - sipWave * 11.5;
+                faceCoopTarget.headYaw = (isR ? 8 : -8) * standFactor * (1 - sipWave * 0.6);
+                faceCoopTarget.headTilt = (isR ? 3.5 : -3.5) * sipWave;
+                faceCoopTarget.gazeY = lookTableT * 1.6 - sipWave * 0.6;
+                faceCoopTarget.eyeSquintBoost = sipWave * 0.34;
+                faceCoopTarget.mouthCornerL = -2.2 * (p > 0.62 ? 1 - releaseT : 0) * talkMouthAtten;
+                faceCoopTarget.mouthCornerR = -2.2 * (p > 0.62 ? 1 - releaseT : 0) * talkMouthAtten;
+                break;
+              }
             }
           }
         }
@@ -7352,6 +7565,8 @@ const Face: React.FC<FaceProps> = ({
             shoulderTilt: sa.shoulderTilt,
             torsoYaw: sa.torsoYaw,
             bodyHeadYaw: sp.headYawCurrent,
+            coffeeStandX: coffeeRuntimeRef.current.standX,
+            coffeeStandY: coffeeRuntimeRef.current.standY,
           };
         }
 
@@ -7416,6 +7631,12 @@ const Face: React.FC<FaceProps> = ({
             stress: sp.smoothStress,
             brightness: sp.smoothBrightness,
           },
+          coffeeStandX: coffeeRuntimeRef.current.standX,
+          coffeeStandY: coffeeRuntimeRef.current.standY,
+          coffeeCupHeld: coffeeRuntimeRef.current.cupHeld,
+          coffeeCupSide: coffeeRuntimeRef.current.cupSide,
+          coffeeCupTilt: coffeeRuntimeRef.current.cupTilt,
+          coffeeCupAccent: coffeeRuntimeRef.current.cupAccent,
         });
       }
       } finally {
@@ -10873,7 +11094,8 @@ const Face: React.FC<FaceProps> = ({
         />
       )}
 
-      {/* Physical Height Scaling for Avatar Body, Head & Hair (chair remains fixed 1:1 studio scale) */}
+      {/* Physical Height Scaling + Stand-up Coffee Break Motion (StudioChair remains solidly grounded!) */}
+      <g transform={Math.abs(coffeeStandX) > 0.05 || Math.abs(coffeeStandY) > 0.05 ? `translate(${coffeeStandX.toFixed(1)} ${coffeeStandY.toFixed(1)})` : undefined}>
       <g transform={heightScaleTransform}>
       {/* Hair Back rendered BEHIND neck & shoulders with secondary sway physics and opposite 3D yaw + pitch parallax */}
       <g transform={`translate(${(shoulderShiftX * 0.88 + headTurnShiftX + torsoNeckShiftX).toFixed(2)} ${(headNodY + headTurnDropY + shoulderBreathY * 0.90).toFixed(2)}) rotate(${headTilt.toFixed(2)} 150 155)`}>
@@ -13143,6 +13365,7 @@ const Face: React.FC<FaceProps> = ({
         })()}
       </g>
       </g>
+      </g>
 
       {/* Studio Chair foreground armrests or TV Broadcast Desk in front of lap/legs, behind gesturing hands (never scaled by avatarHeight!) */}
       {isSeatedScene && (
@@ -13173,7 +13396,8 @@ const Face: React.FC<FaceProps> = ({
         />
       )}
 
-      {/* Expressive speech-synced & emotion-aware hand gestures (scaled 1:1 with avatar height) */}
+      {/* Expressive speech-synced & emotion-aware hand gestures (scaled 1:1 with avatar height + stand-up coffee break motion) */}
+      <g transform={Math.abs(coffeeStandX) > 0.05 || Math.abs(coffeeStandY) > 0.05 ? `translate(${coffeeStandX.toFixed(1)} ${coffeeStandY.toFixed(1)})` : undefined}>
       <g transform={heightScaleTransform}>
       <HandGestures
         uid={uid}
@@ -13201,6 +13425,34 @@ const Face: React.FC<FaceProps> = ({
         shoulderBreathScale={shoulderBreathScale}
         shoulderTilt={shoulderTilt}
       />
+
+      {/* Hand-locked steaming porcelain coffee cup held directly inside the reporter's real hand during coffee_sip */}
+      {coffeeCupHeld && (() => {
+        const cupHand = coffeeCupSide === 'right' ? handsState.right : handsState.left;
+        const isR = coffeeCupSide === 'right';
+        return (
+          <g
+            transform={`translate(${cupHand.x.toFixed(1)} ${cupHand.y.toFixed(1)}) rotate(${coffeeCupTilt.toFixed(1)})`}
+            pointerEvents="none"
+          >
+            <g transform={`translate(${isR ? '-10' : '-10'} -18) scale(1.42)`}>
+              <path
+                d={isR ? 'M 1,3.5 C -4.2,3.5 -4.2,11.5 1,11.5' : 'M 13.5,3.5 C 18.7,3.5 18.7,11.5 13.5,11.5'}
+                fill="none"
+                stroke="#F8FAFC"
+                strokeWidth="1.9"
+                strokeLinecap="round"
+              />
+              <rect x="0.5" y="0.5" width="13" height="14" rx="2.8" fill="#F8FAFC" stroke="#CBD5E1" strokeWidth="0.7" />
+              <path d="M 0.5,4.2 Q 7,6.2 13.5,4.2" fill="none" stroke={coffeeCupAccent} strokeWidth="1.15" opacity="0.9" />
+              <ellipse cx="7" cy="1.2" rx="6" ry="2.0" fill="#3B1D0E" />
+              <ellipse cx="7" cy="1.0" rx="4.4" ry="1.2" fill="#7C3F1D" opacity="0.75" />
+              <path className="coffee-steam-1" d="M 4,-1 C 2,-5 6,-9 4,-13" fill="none" stroke="rgba(255,255,255,0.75)" strokeWidth="1.15" strokeLinecap="round" />
+              <path className="coffee-steam-2" d="M 9,-2 C 11,-6 7,-10 9,-14" fill="none" stroke="rgba(255,255,255,0.62)" strokeWidth="1.0" strokeLinecap="round" />
+            </g>
+          </g>
+        );
+      })()}
 
       {/* Modality Interactive Prop (pizza, burger, brigadeiro box, renovation kit, technical tablet) */}
       {config.modality && config.modality !== 'general' && (
@@ -13245,6 +13497,7 @@ const Face: React.FC<FaceProps> = ({
         shoulderBreathScale={shoulderBreathScale}
         shoulderTilt={shoulderTilt}
       />
+      </g>
       </g>
       </g>
     </svg>

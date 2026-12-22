@@ -17,6 +17,7 @@ interface DebatePanelProps {
   originalityLevel: number;
   polemicLevel: number;
   unpredictabilityLevel: number;
+  surpriseLevel?: number;
   onUpdateTalkShow?: (patch: Partial<TalkShowConfig>) => void;
   onStartIntenseDebate: () => void;
   onToggleDebate: () => void;
@@ -25,10 +26,10 @@ interface DebatePanelProps {
 }
 
 const INTENSITY_PRESETS = [
-  { id: 'leve', label: 'Leve', persuasionLevel: 25, polemicLevel: 20, unpredictabilityLevel: 30, originalityLevel: 45 },
-  { id: 'firme', label: 'Firme', persuasionLevel: 55, polemicLevel: 45, unpredictabilityLevel: 55, originalityLevel: 70 },
-  { id: 'intenso', label: 'Intenso', persuasionLevel: 80, polemicLevel: 70, unpredictabilityLevel: 72, originalityLevel: 85 },
-  { id: 'fogo', label: 'Fogo Cruzado', persuasionLevel: 100, polemicLevel: 90, unpredictabilityLevel: 85, originalityLevel: 95 },
+  { id: 'leve', label: 'Leve', persuasionLevel: 25, polemicLevel: 20, unpredictabilityLevel: 30, surpriseLevel: 35, originalityLevel: 45 },
+  { id: 'firme', label: 'Firme', persuasionLevel: 55, polemicLevel: 45, unpredictabilityLevel: 55, surpriseLevel: 65, originalityLevel: 70 },
+  { id: 'intenso', label: 'Intenso', persuasionLevel: 80, polemicLevel: 70, unpredictabilityLevel: 72, surpriseLevel: 85, originalityLevel: 85 },
+  { id: 'fogo', label: 'Fogo Cruzado', persuasionLevel: 100, polemicLevel: 90, unpredictabilityLevel: 85, surpriseLevel: 100, originalityLevel: 95 },
 ] as const;
 
 function getPersuasionTierLabel(level: number): string {
@@ -61,6 +62,7 @@ const DebatePanel: React.FC<DebatePanelProps> = ({
   originalityLevel,
   polemicLevel,
   unpredictabilityLevel,
+  surpriseLevel = 75,
   onUpdateTalkShow,
   onStartIntenseDebate,
   onToggleDebate,
@@ -293,6 +295,7 @@ const DebatePanel: React.FC<DebatePanelProps> = ({
                       persuasionLevel: preset.persuasionLevel,
                       polemicLevel: preset.polemicLevel,
                       unpredictabilityLevel: preset.unpredictabilityLevel,
+                      surpriseLevel: preset.surpriseLevel,
                       originalityLevel: preset.originalityLevel,
                     })
                   }
@@ -349,6 +352,31 @@ const DebatePanel: React.FC<DebatePanelProps> = ({
               <span>Clássico</span>
               <span>Criativo</span>
               <span>Zero Clichê</span>
+            </div>
+          </div>
+
+          {/* Surprise Factor Ruler (Reviravoltas & Tiradas) */}
+          <div className="pt-1 border-t border-white/8">
+            <div className="flex items-center justify-between text-[11px] mb-0.5">
+              <span className="font-medium text-slate-200">Fator Surpresa (Reviravoltas)</span>
+              <span className="text-fuchsia-300 font-semibold tabular-nums">
+                {surpriseLevel <= 25 ? 'Calmo' : surpriseLevel <= 55 ? 'Faísca' : surpriseLevel <= 80 ? 'Ousado' : 'Fogo Total'} · {surpriseLevel}%
+              </span>
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              step={5}
+              value={surpriseLevel}
+              onChange={(e) => onUpdateTalkShow({ surpriseLevel: Number(e.target.value) })}
+              className="w-full accent-fuchsia-400 cursor-pointer"
+              aria-label="Fator surpresa com reviravoltas e tiradas ousadas"
+            />
+            <div className="flex justify-between text-[10px] text-slate-400">
+              <span>Seguro</span>
+              <span>Ousado</span>
+              <span>Plot Twist!</span>
             </div>
           </div>
 

@@ -74,7 +74,9 @@ export type GestureChoreographyKind =
   | 'hands_on_head_shock'
   | 'applause_ironic'
   | 'stop_wait_palm'
-  | 'let_me_speak';
+  | 'let_me_speak'
+  | 'plena_chin'
+  | 'coffee_sip';
 
 export const GESTURE_SHOWCASE_ORDER: { kind: GestureChoreographyKind; label: string }[] = [
   { kind: 'broadcast_sweep', label: 'Apresentação ampla (Duas mãos TV)' },
@@ -82,6 +84,8 @@ export const GESTURE_SHOWCASE_ORDER: { kind: GestureChoreographyKind; label: str
   { kind: 'point_to_colleague', label: 'Apontando para o colega (Debate)' },
   { kind: 'stop_wait_palm', label: 'Palma "Calma lá / Espera aí"' },
   { kind: 'let_me_speak', label: 'Deixa eu falar (Indicador levantado)' },
+  { kind: 'plena_chin', label: 'Plena / Lacrou (Mão no queixo)' },
+  { kind: 'coffee_sip', label: 'Levantar e tomar cafezinho' },
   { kind: 'applause_ironic', label: 'Palmas irônicas (Deboche TV)' },
   { kind: 'hands_on_head_shock', label: 'Mão na testa (Espanto / Choque)' },
   { kind: 'shrug_playful', label: 'Dar de ombros irônico (Duas mãos)' },
