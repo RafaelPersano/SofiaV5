@@ -469,8 +469,17 @@ const SingleHandSvg: React.FC<SingleHandSvgProps> = ({
   const lightOnLocalLeft = (lightDir === 'left' && !isLeft) || (lightDir === 'right' && isLeft);
   const cylHighlightOffset = lightOnLocalLeft ? -0.9 : 0.9;
 
+  const clampedYaw = clamp(torsoYaw, -80, 80);
+  const yawRad = (clampedYaw * Math.PI) / 180;
+  const yawSin = Math.sin(yawRad);
+  // When turning toward viewer's right (torsoYaw > 0), the left hand is in front; when turning left, the right hand is in front.
+  // On deep side turns (~45°–90°), the near/front hand naturally shows its dorsal back ("dorso da mão").
+  const nearHandSin = isLeft ? yawSin : -yawSin;
+  const nearTurnBackRaw = clamp((nearHandSin - 0.34) / 0.50, 0, 1);
+  const nearTurnBackSmooth = nearTurnBackRaw * nearTurnBackRaw * (3 - 2 * nearTurnBackRaw);
+
   const art = state.fingers;
-  const backView = clamp(art.backView, 0, 1);
+  const backView = Math.max(clamp(art.backView, 0, 1), nearTurnBackSmooth);
 
   const computedFingers = FINGER_SPECS.map((spec) =>
     computeFingerGeometry(spec, art[spec.key])
@@ -520,9 +529,6 @@ const SingleHandSvg: React.FC<SingleHandSvgProps> = ({
 
   // Compute exact 2-bone elbow-to-wrist forearm in torso-local space, then project elbow back to world SVG coordinates
   // so tilted/scaled torso upper arms and gesturing forearms stay pixel-locked with 0px detachment in every pose.
-  const clampedYaw = clamp(torsoYaw, -80, 80);
-  const yawRad = (clampedYaw * Math.PI) / 180;
-  const yawSin = Math.sin(yawRad);
   const depthScale = isLeft ? 1 + yawSin * 0.11 : 1 - yawSin * 0.11;
 
   const localWrist = inverseTransformTorsoPoint(

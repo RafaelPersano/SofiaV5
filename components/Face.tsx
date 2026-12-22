@@ -11086,99 +11086,164 @@ const Face: React.FC<FaceProps> = ({
           </g>
           )}
 
-          {/* True 3D side-profile facial planes: temple hollow, orbital recess, zygoma/buccal relief, sculpted mandible, submental & mentolabial depth */}
+          {/* True 3D side-profile facial planes: feathered Loomis side-plane modeling (temple, orbit, zygoma arch, buccal hollow, pre-auricular ear seat, lip-barrel & mentolabial depth) */}
           {profileT > 0.04 && (() => {
             const pAnch = buildSculptedProfileAnchors(yawDir, sinP, cosP, cheekAdj, chinAdj, jawAdj, isMale, config.faceShape);
-            const pt = (i: number) => `${pAnch[i][0].toFixed(1)},${pAnch[i][1].toFixed(1)}`;
             const backLit = yawDir > 0 ? leftLitT : rightLitT;
             const frontLit = yawDir > 0 ? rightLitT : leftLitT;
-            const templeX = lerp(pAnch[3][0], pAnch[14][0], 0.34);
-            const templeY = lerp(pAnch[2][1], pAnch[5][1], 0.44);
-            const malarX = lerp(pAnch[5][0], pAnch[14][0], 0.34);
-            const malarY = lerp(pAnch[5][1], pAnch[6][1], 0.32);
-            const buccalX = lerp(pAnch[7][0], pAnch[14][0], 0.48);
-            const buccalY = lerp(pAnch[6][1], pAnch[14][1], 0.48);
+            const earBaseX = 150 - yawDir * 22;
+            const earBaseY = 178 + earPitchShiftY;
+            const templeX = lerp(pAnch[3][0], pAnch[14][0], 0.36);
+            const templeY = lerp(pAnch[2][1], pAnch[5][1], 0.42);
+            const malarX = lerp(pAnch[5][0], pAnch[14][0], 0.30);
+            const malarY = lerp(pAnch[5][1], pAnch[6][1], 0.28);
+            const zygomaMidX = lerp(malarX, earBaseX, 0.42);
+            const zygomaMidY = lerp(malarY + 1.5, earBaseY - 11.0, 0.42);
+            const buccalX = lerp(pAnch[7][0], pAnch[14][0], 0.46);
+            const buccalY = lerp(pAnch[6][1], pAnch[14][1], 0.46);
+            const occCenterX = pAnch[17][0] + yawDir * 14.0;
+            const occCenterY = pAnch[17][1] + 4.0;
+            const browCrestX = lerp(pAnch[2][0], templeX, 0.38);
+            const browCrestY = lerp(pAnch[2][1], pAnch[3][1], 0.52);
+            const lipCornerX = pAnch[8][0] - yawDir * 8.5;
+            const lipCornerY = pAnch[8][1] + 1.2;
             return (
-              <g opacity={smoothstep(0.04, 0.90, profileT).toFixed(3)}>
-                {/* Rounded occipital / rear cranial volume shadow */}
-                <path
-                  d={`M ${pt(19)} Q ${pt(18)} ${pt(17)} Q ${pt(16)} ${pt(15)}`}
-                  stroke={`rgba(46, 20, 11, ${clamp(0.28 * shadeMult * lerp(1.18, 0.56, backLit), 0.06, 0.42).toFixed(3)})`}
-                  strokeWidth="22"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  fill="none"
+              <g opacity={smoothstep(0.04, 0.88, profileT).toFixed(3)}>
+                {/* Feathered occipital / rear cranial dome volume shadow */}
+                <ellipse
+                  cx={occCenterX.toFixed(1)}
+                  cy={occCenterY.toFixed(1)}
+                  rx="28"
+                  ry="46"
+                  transform={`rotate(${(yawDir * 8).toFixed(1)} ${occCenterX.toFixed(1)} ${occCenterY.toFixed(1)})`}
+                  fill={`url(#${uid}-jawShade)`}
+                  opacity={clamp(0.76 * shadeMult * lerp(1.18, 0.54, backLit), 0.16, 0.96).toFixed(3)}
                 />
-                {/* Temporal hollow plane separating frontal dome from zygomatic arch */}
+                {/* Soft nape transition shadow curving under the lower occiput */}
+                <ellipse
+                  cx={(pAnch[16][0] + yawDir * 10.0).toFixed(1)}
+                  cy={(pAnch[16][1] + 12.0).toFixed(1)}
+                  rx="24"
+                  ry="20"
+                  transform={`rotate(${(-yawDir * 22).toFixed(1)} ${(pAnch[16][0] + yawDir * 10.0).toFixed(1)} ${(pAnch[16][1] + 12.0).toFixed(1)})`}
+                  fill={`url(#${uid}-templeShade)`}
+                  opacity={clamp(0.72 * shadeMult * lerp(1.12, 0.58, backLit), 0.14, 0.92).toFixed(3)}
+                />
+                {/* Feathered temporal hollow separating the frontal forehead plane from the side plane of the skull */}
                 <ellipse
                   cx={templeX.toFixed(1)}
                   cy={templeY.toFixed(1)}
-                  rx="13"
-                  ry="18"
-                  transform={`rotate(${(yawDir * 12).toFixed(1)} ${templeX.toFixed(1)} ${templeY.toFixed(1)})`}
-                  fill={`rgba(52, 22, 12, ${clamp(0.14 * shadeMult, 0.03, 0.24).toFixed(3)})`}
+                  rx="19"
+                  ry="26"
+                  transform={`rotate(${(yawDir * 14).toFixed(1)} ${templeX.toFixed(1)} ${templeY.toFixed(1)})`}
+                  fill={`url(#${uid}-templeShade)`}
+                  opacity={clamp((isMale ? 0.86 : 0.68) * shadeMult * lerp(1.12, 0.62, backLit), 0.14, 0.98).toFixed(3)}
                 />
-                {/* Orbital eye-socket recess right beneath the brow ridge & nasion */}
+                {/* Subtle temporal ridge / lateral brow crest highlight marking the 3D corner of the forehead */}
                 <ellipse
-                  cx={(pAnch[4][0] - yawDir * 10.5).toFixed(1)}
-                  cy={(pAnch[4][1] + 9.5).toFixed(1)}
-                  rx="10.5"
-                  ry="8.5"
-                  fill={`rgba(48, 20, 11, ${clamp(0.17 * shadeMult, 0.04, 0.28).toFixed(3)})`}
+                  cx={browCrestX.toFixed(1)}
+                  cy={browCrestY.toFixed(1)}
+                  rx="11"
+                  ry="18"
+                  transform={`rotate(${(yawDir * 10).toFixed(1)} ${browCrestX.toFixed(1)} ${browCrestY.toFixed(1)})`}
+                  fill={`url(#${uid}-cheekLight)`}
+                  opacity={clamp(0.58 * lerp(0.45, 1.15, Math.max(frontLit, backLit)), 0.08, 0.72).toFixed(3)}
+                />
+                {/* Feathered orbital eye-socket recess tucked seamlessly beneath the brow ridge & nasion */}
+                <ellipse
+                  cx={(pAnch[4][0] - yawDir * 11.0).toFixed(1)}
+                  cy={(pAnch[4][1] + 9.0).toFixed(1)}
+                  rx="17"
+                  ry="12.5"
+                  transform={`rotate(${(-yawDir * 6).toFixed(1)} ${(pAnch[4][0] - yawDir * 11.0).toFixed(1)} ${(pAnch[4][1] + 9.0).toFixed(1)})`}
+                  fill={`url(#${uid}-browOrbitalShade)`}
+                  opacity={clamp(0.82 * shadeMult * (isTopLight ? 1.2 : isBottomLight ? 0.55 : 1.0), 0.16, 0.98).toFixed(3)}
+                />
+                {/* Soft pre-auricular / cheek-to-ear grounding shadow so the near ear seats naturally onto the side of the face */}
+                <ellipse
+                  cx={(earBaseX + yawDir * 5.0).toFixed(1)}
+                  cy={(earBaseY + 2.0).toFixed(1)}
+                  rx="11"
+                  ry="24"
+                  transform={`rotate(${(-yawDir * 6).toFixed(1)} ${(earBaseX + yawDir * 5.0).toFixed(1)} ${(earBaseY + 2.0).toFixed(1)})`}
+                  fill={`url(#${uid}-templeShade)`}
+                  opacity={clamp(0.56 * shadeMult * lerp(1.12, 0.62, backLit), 0.12, 0.78).toFixed(3)}
                 />
                 {/* Feathered buccal / masseter depth plane tucked below zygoma & behind ear (zero hard lines parallel to chin) */}
                 <ellipse
                   cx={buccalX.toFixed(1)}
-                  cy={(buccalY + 2.0).toFixed(1)}
-                  rx={isMale ? '22' : '19'}
-                  ry="28"
-                  transform={`rotate(${(-yawDir * 20).toFixed(1)} ${buccalX.toFixed(1)} ${(buccalY + 2.0).toFixed(1)})`}
+                  cy={(buccalY + 1.0).toFixed(1)}
+                  rx={isMale ? '23' : '20'}
+                  ry="29"
+                  transform={`rotate(${(-yawDir * 20).toFixed(1)} ${buccalX.toFixed(1)} ${(buccalY + 1.0).toFixed(1)})`}
                   fill={`url(#${uid}-cheekContour)`}
-                  opacity={clamp((isMale ? 0.72 : 0.48) * shadeMult * lerp(1.18, 0.62, backLit), 0.14, 0.92).toFixed(3)}
+                  opacity={clamp((isMale ? 0.80 : 0.56) * shadeMult * lerp(1.18, 0.60, backLit), 0.16, 0.96).toFixed(3)}
                 />
                 {/* Soft rear gonial/neck-junction shadow tucked strictly beneath the ear (never runs across front chin/cheek) */}
                 <ellipse
                   cx={(pAnch[14][0] - yawDir * 4.0).toFixed(1)}
                   cy={(pAnch[14][1] + 5.0).toFixed(1)}
-                  rx="20"
-                  ry="16"
+                  rx="21"
+                  ry="17"
                   transform={`rotate(${(-yawDir * 18).toFixed(1)} ${(pAnch[14][0] - yawDir * 4.0).toFixed(1)} ${(pAnch[14][1] + 5.0).toFixed(1)})`}
                   fill={`url(#${uid}-jawShade)`}
-                  opacity={clamp((isMale ? 0.78 : 0.56) * shadeMult * bottomShadowMult, 0.14, 0.95).toFixed(3)}
+                  opacity={clamp((isMale ? 0.82 : 0.58) * shadeMult * bottomShadowMult, 0.16, 0.96).toFixed(3)}
                 />
-                {/* Zygomatic / cheekbone plane top highlight lifting the side face out into 3D */}
+                {/* Continuous sculpted zygomatic arch ridge sweeping from outer malar cheek back toward the upper ear */}
                 <ellipse
-                  cx={(malarX + yawDir * 3.0).toFixed(1)}
-                  cy={(malarY - 2.0).toFixed(1)}
-                  rx="13.5"
+                  cx={zygomaMidX.toFixed(1)}
+                  cy={zygomaMidY.toFixed(1)}
+                  rx="20"
                   ry="7.5"
-                  transform={`rotate(${(-yawDir * 14).toFixed(1)} ${(malarX + yawDir * 3.0).toFixed(1)} ${(malarY - 2.0).toFixed(1)})`}
-                  fill={`rgba(255, 246, 236, ${clamp(0.16 * lerp(0.45, 1.15, Math.max(frontLit, backLit)), 0.04, 0.24).toFixed(3)})`}
+                  transform={`rotate(${(-yawDir * 14).toFixed(1)} ${zygomaMidX.toFixed(1)} ${zygomaMidY.toFixed(1)})`}
+                  fill={`url(#${uid}-boneSpecularGlow)`}
+                  opacity={clamp((0.64 + cheekAdj * 0.18) * lerp(0.45, 1.15, Math.max(frontLit, backLit)), 0.14, 0.88).toFixed(3)}
                 />
-                {/* Mentolabial sulcus shadow carving lower lip cleanly away from the projecting chin */}
+                {/* Delicate malar cheekbone top glow lifting the forward side-face plane out into 3D */}
                 <ellipse
-                  cx={(pAnch[10][0] - yawDir * 1.2).toFixed(1)}
-                  cy={pAnch[10][1].toFixed(1)}
-                  rx="8.5"
-                  ry="4.8"
-                  fill={`rgba(44, 18, 10, ${clamp(0.28 * shadeMult, 0.06, 0.38).toFixed(3)})`}
+                  cx={(malarX + yawDir * 2.5).toFixed(1)}
+                  cy={(malarY - 2.0).toFixed(1)}
+                  rx="15"
+                  ry="9.5"
+                  transform={`rotate(${(-yawDir * 14).toFixed(1)} ${(malarX + yawDir * 2.5).toFixed(1)} ${(malarY - 2.0).toFixed(1)})`}
+                  fill={`url(#${uid}-cheekLight)`}
+                  opacity={clamp(0.72 * lerp(0.45, 1.15, Math.max(frontLit, backLit)), 0.14, 0.88).toFixed(3)}
                 />
-                {/* Forehead/brow & chin apex grazing highlight when front side catches light */}
+                {/* Subtle feathered lip-barrel corner wrap shadow giving rounded volume around the mouth */}
+                <ellipse
+                  cx={lipCornerX.toFixed(1)}
+                  cy={lipCornerY.toFixed(1)}
+                  rx="9.5"
+                  ry="7.5"
+                  fill={`url(#${uid}-cheekContour)`}
+                  opacity={clamp(0.42 * shadeMult, 0.08, 0.62).toFixed(3)}
+                />
+                {/* Feathered mentolabial sulcus shadow carving lower lip cleanly away from the projecting chin */}
+                <ellipse
+                  cx={(pAnch[10][0] - yawDir * 1.5).toFixed(1)}
+                  cy={pAnch[10][1].toFixed(1)}
+                  rx="12.5"
+                  ry="7.2"
+                  fill={`url(#${uid}-chinSoftShade)`}
+                  opacity={clamp(0.76 * shadeMult, 0.16, 0.92).toFixed(3)}
+                />
+                {/* Forehead/brow & chin apex grazing highlights when front side catches light */}
                 {frontLit > 0.18 && (
                   <>
                     <path
-                      d={`M ${(pAnch[1][0] - yawDir * 3.2).toFixed(1)},${(pAnch[1][1] + 2.5).toFixed(1)} Q ${(pAnch[2][0] - yawDir * 2.8).toFixed(1)},${pAnch[2][1].toFixed(1)} ${(pAnch[3][0] - yawDir * 2.5).toFixed(1)},${(pAnch[3][1] - 1.5).toFixed(1)}`}
-                      stroke={`rgba(255, 248, 240, ${clamp(0.26 * frontLit, 0, 0.30).toFixed(3)})`}
-                      strokeWidth="3.2"
+                      d={`M ${(pAnch[1][0] - yawDir * 3.0).toFixed(1)},${(pAnch[1][1] + 2.5).toFixed(1)} Q ${(pAnch[2][0] - yawDir * 2.6).toFixed(1)},${pAnch[2][1].toFixed(1)} ${(pAnch[3][0] - yawDir * 2.4).toFixed(1)},${(pAnch[3][1] - 1.5).toFixed(1)}`}
+                      stroke={`rgba(255, 248, 240, ${clamp(0.22 * frontLit, 0, 0.26).toFixed(3)})`}
+                      strokeWidth="2.8"
                       strokeLinecap="round"
                       fill="none"
                     />
                     <ellipse
-                      cx={(pAnch[11][0] - yawDir * 4.5).toFixed(1)}
+                      cx={(pAnch[11][0] - yawDir * 4.2).toFixed(1)}
                       cy={(pAnch[11][1] - 1.0).toFixed(1)}
-                      rx="5.8"
-                      ry="7.2"
-                      fill={`rgba(255, 246, 236, ${clamp(0.24 * frontLit, 0, 0.28).toFixed(3)})`}
+                      rx="9.5"
+                      ry="11.0"
+                      fill={`url(#${uid}-boneSpecularGlow)`}
+                      opacity={clamp(0.68 * frontLit, 0.12, 0.80).toFixed(3)}
                     />
                   </>
                 )}
