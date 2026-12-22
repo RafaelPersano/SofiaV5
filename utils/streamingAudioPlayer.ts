@@ -445,10 +445,10 @@ export function registerAudioLipSyncBuffer(
       chunkLastAudibleFrame = f;
     }
 
-    // Clean silence gate: snaps lips shut on true pauses while keeping soft unstressed syllables alive
-    if (r < 0.007 || vRaw < 0.008) {
+    // Clean silence gate: snaps lips shut on true pauses/bilabials while keeping soft unstressed syllables alive
+    if (r < 0.0085 || vRaw < 0.010) {
       voiced[f] = 0;
-      rms[f] = r > 0.0055 ? clamp01(r / rmsPeak) : 0;
+      rms[f] = r > 0.006 ? clamp01(r / rmsPeak) : 0;
       sibilance[f] = sib;
       roundness[f] = 0;
       spread[f] = 0;
@@ -458,14 +458,14 @@ export function registerAudioLipSyncBuffer(
 
     const logV = logVArr[f];
     const idx = carryLen + f;
-    const wStart = idx > 6 ? idx - 6 : 0;
-    const wEnd = idx + 6 < carryLen + frameCount ? idx + 6 : carryLen + frameCount - 1;
+    const wStart = idx > 4 ? idx - 4 : 0;
+    const wEnd = idx + 4 < carryLen + frameCount ? idx + 4 : carryLen + frameCount - 1;
     const localLogAvg = (logPrefix[wEnd + 1] - logPrefix[wStart]) / (wEnd - wStart + 1);
 
-    // Balanced syllable-valley contrast: closes cleanly on bilabials/pauses without erasing soft Portuguese syllables
+    // Crisp syllable-valley contrast: closes cleanly on bilabials (p/b/m) and inter-word dips without erasing soft PT-BR vowels
     const dipDelta = logV - localLogAvg;
-    const rawValley = clamp01(logV + dipDelta * 0.44 - 0.075) / 0.925;
-    const valleyShaped = rawValley < 0.055 ? 0 : rawValley;
+    const rawValley = clamp01(logV + dipDelta * 0.56 - 0.090) / 0.910;
+    const valleyShaped = rawValley < 0.065 ? 0 : rawValley;
 
     // Spectral tilt M/L calibrated directly to 24kHz Gemini PT-BR voice:
     // O/U vowels sit around M/L ≈ 0.14..0.24, A ≈ 0.25..0.33, E/I ≈ 0.30..0.48
@@ -475,7 +475,7 @@ export function registerAudioLipSyncBuffer(
     const brt = clamp01((eM + eH * 0.85) / (eL + eM + 0.01));
 
     // Gentle single-stage sibilance shaping (Face.tsx no longer double-crushes sibilants!)
-    voiced[f] = clamp01(valleyShaped) * (1 - sib * 0.48);
+    voiced[f] = clamp01(valleyShaped) * (1 - sib * 0.44);
     rms[f] = clamp01(r / rmsPeak);
     sibilance[f] = sib;
     roundness[f] = rnd;
@@ -620,8 +620,8 @@ export function getSynchronizedLipSyncSample(
 
   const timeline = lipSyncTimelines.get(analyser);
   if (timeline && timeline.chunks.length > 0 && audioCtx && audioCtx.state !== 'closed') {
-    // +20ms (~1.2 frames at 60fps) visual-commit lead to absorb React state -> SVG paint latency cleanly
-    const rawSpeakerTime = getSpeakerOutputTime(audioCtx) + 0.020;
+    // +18ms (~1 frame at 60fps) visual-commit lead tuned for smooth memo-skipped 60fps React -> SVG commits
+    const rawSpeakerTime = getSpeakerOutputTime(audioCtx) + 0.018;
     const speakerTime =
       rawSpeakerTime >= timeline.lastSampledTime - 0.04
         ? Math.max(timeline.lastSampledTime, rawSpeakerTime)
@@ -930,13 +930,13 @@ export function playStreamingGeminiVoice(options: StreamVoiceOptions): StreamVoi
       };
 
       const now = audioCtx.currentTime;
-      // Opening block already prebuffered ~160ms of audio, so 60ms DAC cushion gives instant start + zero mid-sentence underruns
+      // Opening block already prebuffered ~220ms of audio, so 75ms DAC cushion gives smooth start + fewer mid-sentence underruns
       const startAt =
         scheduledEndTime === 0
-          ? now + 0.060
+          ? now + 0.075
           : scheduledEndTime >= now + 0.004
             ? scheduledEndTime
-            : now + 0.032;
+            : now + 0.055;
       registerAudioLipSyncBuffer(analyser, buf, startAt, now);
       src.start(startAt);
       scheduledEndTime = startAt + buf.duration;
@@ -974,15 +974,15 @@ export function playStreamingGeminiVoice(options: StreamVoiceOptions): StreamVoi
       pendingPcmParts.push(slice);
       pendingPcmSamples += slice.length;
 
-      // Before first playback starts, coalesce up to 160ms (or 180ms max wait) for stutter-free opening
+      // Before first playback starts, coalesce up to 220ms (or 240ms max wait) for stutter-free opening
       if (scheduledEndTime === 0) {
-        const minOpeningSamples = Math.round(sampleRate * 0.16);
+        const minOpeningSamples = Math.round(sampleRate * 0.22);
         if (pendingPcmSamples >= minOpeningSamples) {
           flushPendingPcm();
         } else if (!prebufferFlushTimer) {
           prebufferFlushTimer = setTimeout(() => {
             flushPendingPcm();
-          }, 180);
+          }, 240);
         }
       }
     };
@@ -1079,8 +1079,10 @@ export function playStreamingGeminiVoice(options: StreamVoiceOptions): StreamVoi
               nlIdx = buffer.indexOf('\n');
             }
 
-            // Once playback has started, flush all PCM chunks parsed in this read tick as a single merged AudioBuffer
-            if (scheduledEndTime > 0 && pendingPcmSamples >= 16) {
+            // Once playback has started, coalesce incoming PCM into >=40ms blocks (or flush immediately if running low) to avoid scheduling bursts
+            if (scheduledEndTime > 0 && pendingPcmSamples >= Math.round(pendingSampleRate * 0.04)) {
+              flushPendingPcm();
+            } else if (scheduledEndTime > 0 && pendingPcmSamples >= 16 && scheduledEndTime - audioCtx.currentTime < 0.18) {
               flushPendingPcm();
             }
           }

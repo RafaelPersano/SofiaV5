@@ -2700,14 +2700,32 @@ function areSentencesTooSimilar(a: string, b: string): boolean {
   if (na === nb) return true;
   const shorter = na.length <= nb.length ? na : nb;
   const longer = na.length <= nb.length ? nb : na;
-  if (shorter.length >= 16 && longer.includes(shorter)) return true;
+  if (shorter.length >= 14 && longer.includes(shorter)) return true;
+
+  // Catch reused 4-word consecutive catchphrases inside longer paraphrased lines
+  const wordsA = na.split(' ').filter(Boolean);
+  const wordsB = nb.split(' ').filter(Boolean);
+  if (wordsA.length >= 5 && wordsB.length >= 5) {
+    const ngramsA = new Set<string>();
+    for (let i = 0; i <= wordsA.length - 4; i++) {
+      ngramsA.add(wordsA.slice(i, i + 4).join(' '));
+    }
+    for (let i = 0; i <= wordsB.length - 4; i++) {
+      if (ngramsA.has(wordsB.slice(i, i + 4).join(' '))) {
+        return true;
+      }
+    }
+  }
 
   const stop = new Set([
-    'a', 'o', 'e', 'de', 'do', 'da', 'em', 'no', 'na', 'um', 'uma', 'que', 'com', 'por', 'pra', 'para',
-    'the', 'is', 'are', 'to', 'of', 'in', 'on', 'and', 'for', 'it', 'that', 'this', 'with',
+    'a', 'o', 'e', 'de', 'do', 'da', 'dos', 'das', 'em', 'no', 'na', 'nos', 'nas',
+    'um', 'uma', 'uns', 'umas', 'que', 'com', 'por', 'pra', 'para', 'se', 'mas',
+    'eu', 'voce', 'ele', 'ela', 'isso', 'essa', 'esse', 'aqui', 'ali', 'la', 'muito',
+    'mais', 'nao', 'sim', 'ser', 'ter', 'vai', 'ta', 'so', 'ja', 'ate', 'como',
+    'the', 'is', 'are', 'to', 'of', 'in', 'on', 'and', 'for', 'it', 'that', 'this', 'with', 'you', 'but', 'not',
   ]);
-  const tokensA = new Set(na.split(' ').filter((w) => w.length >= 3 && !stop.has(w)));
-  const tokensB = new Set(nb.split(' ').filter((w) => w.length >= 3 && !stop.has(w)));
+  const tokensA = new Set(wordsA.filter((w) => w.length >= 3 && !stop.has(w)));
+  const tokensB = new Set(wordsB.filter((w) => w.length >= 3 && !stop.has(w)));
   if (tokensA.size < 3 || tokensB.size < 3) return false;
 
   let overlap = 0;
@@ -2717,7 +2735,7 @@ function areSentencesTooSimilar(a: string, b: string): boolean {
   const union = tokensA.size + tokensB.size - overlap;
   const jaccard = union > 0 ? overlap / union : 0;
   const containment = overlap / Math.min(tokensA.size, tokensB.size);
-  return jaccard >= 0.68 || (Math.min(tokensA.size, tokensB.size) >= 4 && containment >= 0.85);
+  return jaccard >= 0.56 || (Math.min(tokensA.size, tokensB.size) >= 4 && containment >= 0.78);
 }
 
 function stripDuplicateSpeechHeaders(rawText: string): string {
@@ -2737,7 +2755,7 @@ function deduplicateSpeechText(
   }
 
   const historySentences: string[] = [];
-  for (const h of historyLines.slice(-8)) {
+  for (const h of historyLines.slice(-18)) {
     const body = h.replace(/^[^:]+:\s*/, '').trim();
     for (const s of splitSpeechSentences(body)) {
       if (s.length >= 8) historySentences.push(s);
@@ -2771,7 +2789,7 @@ function extractRecentRepetitionGuards(
   historyTexts: string[],
   candidateExpressions: string[]
 ): { usedOpenings: string[]; usedExpressions: string[]; usedSentences: string[] } {
-  const recent = historyTexts.slice(-8);
+  const recent = historyTexts.slice(-14);
   const joinedLower = recent.join(' \n ').toLowerCase();
   const usedOpenings: string[] = [];
   const seenOpen = new Set<string>();
@@ -2788,7 +2806,7 @@ function extractRecentRepetitionGuards(
     }
     for (const s of splitSpeechSentences(body)) {
       const norm = normalizeSpeechSentence(s);
-      if (norm.length >= 14 && !seenSent.has(norm)) {
+      if (norm.length >= 12 && !seenSent.has(norm)) {
         seenSent.add(norm);
         usedSentences.push(s.slice(0, 140));
       }
@@ -2800,7 +2818,11 @@ function extractRecentRepetitionGuards(
     return clean.length >= 3 && joinedLower.includes(clean);
   });
 
-  return { usedOpenings, usedExpressions, usedSentences: usedSentences.slice(-10) };
+  return {
+    usedOpenings: usedOpenings.slice(-12),
+    usedExpressions,
+    usedSentences: usedSentences.slice(-16),
+  };
 }
 
 app.post('/api/talkshow/turn', async (req, res) => {
@@ -2833,6 +2855,7 @@ app.post('/api/talkshow/turn', async (req, res) => {
       hostPersonalityNote = '',
       guestPersonality = 'balanced',
       guestPersonalityNote = '',
+      avoidSentences = [],
     } = req.body ?? {};
     const safeLang: 'pt-BR' | 'en-US' = speechLanguage === 'en-US' ? 'en-US' : 'pt-BR';
     const isEnglish = safeLang === 'en-US';
@@ -2915,15 +2938,23 @@ app.post('/api/talkshow/turn', async (req, res) => {
 
     const safeHistory = Array.isArray(history)
       ? history
-          .slice(-8)
+          .slice(-16)
           .filter((h) => h && typeof h.text === 'string' && h.text.trim())
           .map((h) => `${String(h.speakerName || h.speaker || 'Participante').slice(0, 40)}: ${String(h.text).trim().slice(0, 320)}`)
       : [];
 
+    const safeAvoidSentences = Array.isArray(avoidSentences)
+      ? avoidSentences
+          .filter((s): s is string => typeof s === 'string' && s.trim().length >= 10)
+          .map((s) => s.trim().slice(0, 180))
+          .slice(-24)
+      : [];
+    const dedupCorpus = [...safeHistory, ...safeAvoidSentences];
+
     const isOpening = safeHistory.length === 0;
 
     // Filter out expressions already used in recent turns so presenters NEVER sound repetitive
-    const { usedOpenings, usedExpressions, usedSentences } = extractRecentRepetitionGuards(safeHistory, [
+    const { usedOpenings, usedExpressions, usedSentences } = extractRecentRepetitionGuards(dedupCorpus, [
       ...regionExprPool,
       ...activeTrendList,
     ]);
@@ -3214,16 +3245,38 @@ FALA: texto falado natural pronto para ser narrado em voz alta`;
             `Hold on, ${otherName}, that angle skips the biggest consequence of ${cleanTopic} right now!`,
             `Let me challenge you on that, ${otherName}: who really benefits when ${cleanTopic} hits the street?`,
             `That's an interesting take, ${otherName}, except the everyday numbers tell a totally different story!`,
+            `You make it sound effortless, ${otherName}, but ask anyone dealing with ${cleanTopic} this week.`,
+            `Fair point in theory, ${otherName} — now flip that logic around and watch what breaks first!`,
+            `Before everyone nods along, ${otherName}, notice the hidden trade-off nobody mentions about ${cleanTopic}.`,
+            `Oh, I love the confidence, ${otherName}, yet real-world habits rarely follow a neat script like that!`,
+            `Pause right there, ${otherName}: if your view holds up, why is the pushback on ${cleanTopic} growing faster?`,
+            `Here is the curveball, ${otherName}: the short-term buzz hides what happens six months down the line!`,
+            `We can debate slogans all day, ${otherName}, or look at the awkward choice right in front of people.`,
+            `Give me one honest example, ${otherName}, where ${cleanTopic} didn't surprise the experts once it went mainstream!`,
           ]
         : [
             `Calma lá, ${otherName} — na prática do dia a dia, essa conta sobre ${cleanTopic} fecha diferente!`,
             `Espera um segundo, ${otherName}, esse raciocínio deixa passar o efeito colateral mais óbvio disso tudo!`,
-            `Deixa eu te provocar num ponto direto, ${otherName}: quem realmente paga essa conta na vida real?`,
-            `Olha que curioso, ${otherName}, todo mundo fala da teoria, mas na rua a história já virou outra!`,
+            `Deixa eu te provocar num ponto direto, ${otherName}: quem realmente ganha espaço quando o assunto é ${cleanTopic}?`,
+            `Na teoria soa lindo, ${otherName}, mas na rua a reação de quem vive isso já virou outra história!`,
+            `Você falou com tanta certeza, ${otherName}, só que o hábito das pessoas quase nunca obedece ao manual.`,
+            `Antes de bater o martelo, ${otherName}, repara no preço escondido que ninguém gosta de citar sobre ${cleanTopic}!`,
+            `Pausa aí um instante, ${otherName}: se esse cenário fosse tão simples, não teria tanta reviravolta toda semana.`,
+            `Olha a curva que quase ninguém viu, ${otherName}: o barulho de agora esconde o impacto de daqui a seis meses!`,
+            `Admiro o otimismo, ${otherName}, mas me mostra um exemplo concreto em que isso não saiu do roteiro previsto!`,
+            `Inverte a pergunta comigo, ${otherName}: o que acontece se exatamente o oposto do que você defende acontecer?`,
+            `A parte curiosa de ${cleanTopic}, ${otherName}, é que o público costuma perceber antes dos especialistas!`,
+            `Fala a verdade, ${otherName}: entre o discurso bonito e o bolso aberto, qual dos dois fala mais alto hoje?`,
           ];
-      const normHistory = [...safeHistory, excludeText].filter(Boolean);
-      const fresh = pool.find((candidate) => !deduplicateSpeechText(candidate, normHistory).hadHistoryRepeat);
-      return fresh || pool[safeHistory.length % pool.length];
+      const normHistory = [...dedupCorpus, excludeText].filter(Boolean);
+      const offset = (safeHistory.length * 5 + cleanTopic.length) % pool.length;
+      for (let i = 0; i < pool.length; i++) {
+        const candidate = pool[(offset + i) % pool.length];
+        if (!deduplicateSpeechText(candidate, normHistory).hadHistoryRepeat) {
+          return candidate;
+        }
+      }
+      return pool[offset];
     };
 
     try {
@@ -3248,15 +3301,18 @@ FALA: texto falado natural pronto para ser narrado em voz alta`;
         .trim()
         .slice(0, 480);
 
-      const deduped = deduplicateSpeechText(rawCandidateSpeech, safeHistory);
+      const deduped = deduplicateSpeechText(rawCandidateSpeech, dedupCorpus);
       speechText = deduped.cleaned;
 
-      // If the model repeated an earlier sentence and stripping left too little, run one fast targeted regeneration
-      if (speechText.length < 18) {
+      // Retry when a repeat stripped the response short or triggered history/intra repetition
+      const needsFreshRetry =
+        speechText.length < 18 ||
+        ((deduped.hadHistoryRepeat || deduped.hadIntraRepeat) && speechText.length < 58);
+      if (needsFreshRetry) {
         try {
           const retryPrompt = isEnglish
-            ? `${prompt}\n\nCRITICAL CORRECTION: Do NOT repeat or paraphrase "${rawCandidateSpeech.slice(0, 140)}". Give a completely fresh, original 2-sentence response.`
-            : `${prompt}\n\nCORREÇÃO OBRIGATÓRIA: Você repetiu ou parafraseou "${rawCandidateSpeech.slice(0, 140)}". Gere uma fala 100% NOVA, inédita e sem repetir nenhuma frase!`;
+            ? `${prompt}\n\nCRITICAL CORRECTION: You repeated an earlier phrase ("${rawCandidateSpeech.slice(0, 140)}"). Do NOT repeat or paraphrase anything already spoken. Give a 100% NEW 2-sentence reply from a fresh angle!`
+            : `${prompt}\n\nCORREÇÃO OBRIGATÓRIA: Você repetiu ou parafraseou uma frase já dita ("${rawCandidateSpeech.slice(0, 140)}"). Gere agora uma fala 100% INÉDITA de 2 frases por um ângulo completamente diferente!`;
           const retryInteraction = await createFastTextInteraction({
             systemInstruction,
             input: retryPrompt,
@@ -3269,10 +3325,16 @@ FALA: texto falado natural pronto para ser narrado em voz alta`;
             .replace(/\*\*/g, '')
             .trim()
             .slice(0, 480);
-          const retryDeduped = deduplicateSpeechText(retryCandidate, [...safeHistory, rawCandidateSpeech]);
-          speechText = retryDeduped.cleaned || pickUnusedFallbackLine(rawCandidateSpeech);
+          const retryDeduped = deduplicateSpeechText(retryCandidate, [...dedupCorpus, rawCandidateSpeech]);
+          if (retryDeduped.cleaned.length >= 18) {
+            speechText = retryDeduped.cleaned;
+          } else if (speechText.length < 18) {
+            speechText = pickUnusedFallbackLine(rawCandidateSpeech);
+          }
         } catch {
-          speechText = pickUnusedFallbackLine(rawCandidateSpeech);
+          if (speechText.length < 18) {
+            speechText = pickUnusedFallbackLine(rawCandidateSpeech);
+          }
         }
       }
 
@@ -3338,7 +3400,7 @@ Your angle: ${activeAngle}. ${otherName}'s angle: ${otherAngle}.
 Your personality: ${personalityLabelEn}.${activeBio ? ` Bio: ${activeBio}.` : ''}
 Region & accent: ${region.label} (${regionAccentCue}). Authentic regional expressions to weave in naturally: ${regionExprPool.slice(0, 5).join(', ')}.
 Spice/banter level: ${safePolemic}/100. Persuasion/argument intensity: ${safePersuasion}/100 (${safePersuasion >= 70 ? `actively dismantle ${otherName}'s last point with a concrete example and try hard to convince them!` : 'back up your view naturally'}). Originality: ${safeOriginality}/100 (${safeOriginality >= 70 ? 'STRICTLY AVOID clichés and obvious talking points — bring a fresh, counter-intuitive angle!' : 'keep it fresh'}).
-${usedSentences.length > 0 ? `ALREADY SPOKEN IN THIS DEBATE (NEVER REPEAT): ${usedSentences.slice(-6).map((s) => `"${s}"`).join(' | ')}.` : ''}
+${usedOpenings.length > 0 ? `DO NOT START WITH: ${usedOpenings.slice(-8).map((o) => `"${o}"`).join(', ')}.\n` : ''}${usedSentences.length > 0 ? `ALREADY SPOKEN IN THIS DEBATE (NEVER REPEAT OR PARAPHRASE): ${usedSentences.slice(-12).map((s) => `"${s}"`).join(' | ')}.` : ''}
 RULES:
 - Speak DIRECTLY live in natural, fluent native-sounding ENGLISH (1 to 3 punchy sentences, max 46 words!). Never switch to Portuguese.
 - NEVER repeat any sentence or phrase twice in your reply! Say each point once only.
@@ -3358,7 +3420,7 @@ Região e sotaque: ${region.label} (${region.accentCue}). ${
                     : `Expressões naturais da região: ${region.expressions.slice(0, 4).join(', ')}.`
           }
 Nível de deboche/polêmica: ${safePolemic}/100. Intensidade de persuasão/argumentos: ${safePersuasion}/100 (${safePersuasion >= 70 ? `tente CONVENCER ${otherName} rebatendo diretamente a premissa anterior com um argumento concreto e pergunta incisiva!` : 'defenda seu ponto de forma natural'}). Originalidade: ${safeOriginality}/100 (${safeOriginality >= 70 ? 'PROIBIDO clichê ou papo maçante repetitivo — traga um ângulo inesperado e criativo!' : 'seja natural'}).
-${usedSentences.length > 0 ? `FRASES JÁ DITAS NO DEBATE (PROIBIDO REPETIR): ${usedSentences.slice(-6).map((s) => `"${s}"`).join(' | ')}.` : ''}
+${usedOpenings.length > 0 ? `PROIBIDO COMEÇAR COM: ${usedOpenings.slice(-8).map((o) => `"${o}"`).join(', ')}.\n` : ''}${usedSentences.length > 0 ? `FRASES JÁ DITAS NO DEBATE (PROIBIDO REPETIR OU PARAFRASEAR): ${usedSentences.slice(-12).map((s) => `"${s}"`).join(' | ')}.` : ''}
 REGRAS:
 - Fale DIRETAMENTE ao vivo em português do Brasil (1 a 3 frases curtas e afiadas, máximo 46 palavras, ritmo de bate-bola de TV!).
 - NUNCA repita a mesma frase duas vezes na mesma fala! Fale cada ideia uma única vez.
@@ -3369,7 +3431,7 @@ REGRAS:
         ? `${
             isOpening && !cleanIntervention
               ? `Kick off the live English debate now on "${cleanTopic}", teasing ${otherName} in 1 to 2 punchy sentences with authentic ${region.cityState} expressions.`
-              : `Recent banter:\n${safeHistory.slice(-4).join('\n')}\n\n${
+              : `Recent banter:\n${safeHistory.slice(-8).join('\n')}\n\n${
                   cleanIntervention
                     ? `The user just spoke directly to both of you: "${cleanIntervention}". Reply directly to the user in English in 1 to 2 snappy sentences and invite ${otherName} in!`
                     : cleanUserFollowUp
@@ -3380,7 +3442,7 @@ REGRAS:
         : `${
             isOpening && !cleanIntervention
               ? `Abra o debate ao vivo agora sobre "${cleanTopic}" provocando ${otherName} em 1 a 2 frases curtas.`
-              : `Últimas falas:\n${safeHistory.slice(-4).join('\n')}\n\n${
+              : `Últimas falas:\n${safeHistory.slice(-8).join('\n')}\n\n${
                   cleanIntervention
                     ? `O usuário acabou de conversar ao vivo com vocês dois: "${cleanIntervention}". Responda diretamente ao usuário em 1 a 2 frases curtas e passe a bola para ${otherName}!`
                     : cleanUserFollowUp
@@ -3395,11 +3457,11 @@ REGRAS:
         voice: requestedVoice,
       });
 
-      const liveDeduped = deduplicateSpeechText(liveResult.text || '', safeHistory);
-      speechText = liveDeduped.cleaned || pickUnusedFallbackLine();
+      const liveDeduped = deduplicateSpeechText(liveResult.text || '', dedupCorpus);
+      speechText = liveDeduped.cleaned.length >= 18 ? liveDeduped.cleaned : pickUnusedFallbackLine(liveResult.text || '');
       // If Gemini Live audio itself spoke a repeated sentence, discard directAudioBase64 so client speaks ONLY the clean deduplicated text!
       directAudioBase64 =
-        liveResult.text && !liveDeduped.hadIntraRepeat && !liveDeduped.hadHistoryRepeat && speechText.length >= 12
+        liveResult.text && !liveDeduped.hadIntraRepeat && !liveDeduped.hadHistoryRepeat && speechText.length >= 18
           ? liveResult.audioBase64
           : undefined;
       sentiment = inferSentimentFromBrazilianSpeech(speechText);

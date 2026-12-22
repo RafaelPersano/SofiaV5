@@ -189,6 +189,7 @@ interface HandGesturesProps {
   bodyPose?: BodyPose;
   restPoseBlend?: RestPoseBlend;
   torsoYaw?: number;
+  headYaw?: number;
   isMale: boolean;
   lightDir: LightDirection;
   shadeMult: number;
@@ -305,18 +306,25 @@ function computeFingerGeometry(spec: FingerSpec, state: FingerState): ComputedFi
   const proj1 = Math.cos(a1);
   const proj2 = Math.cos(a1 + a2);
 
-  // Slight natural convergence toward palm center when curling into a fist
-  const convergeX = -spec.bx * 0.16 * curl;
+  // Collapse outward spread when curling tightly so ring/pinky fold cleanly inward inside the palm silhouette
+  const curlSpreadCollapse = 1 - clamp((curl - 0.35) / 0.50, 0, 1);
+  const effectiveAngleDeg = spec.baseAngleDeg + state.spread * curlSpreadCollapse;
+  const effectiveRad = (effectiveAngleDeg * Math.PI) / 180;
+  const eDirX = Math.sin(effectiveRad);
+  const eDirY = -Math.cos(effectiveRad);
+
+  // Stronger natural convergence toward palm center when curling into a fist or V-sign
+  const convergeX = -spec.bx * 0.24 * curl;
 
   const p0x = spec.bx;
   const p0y = spec.by;
-  const p1x = p0x + dirX * spec.l1 * proj1 + convergeX * 0.45 + state.tipBendX * 0.25;
-  const p1y = p0y + dirY * spec.l1 * proj1;
+  const p1x = p0x + eDirX * spec.l1 * proj1 + convergeX * 0.48 + state.tipBendX * 0.25;
+  const p1y = p0y + eDirY * spec.l1 * proj1;
 
   // When heavily curled, tuck the fingertip neatly onto the upper/mid palm
-  const tuckY = curl > 0.55 ? (curl - 0.55) * 3.2 : 0;
-  const p2x = p1x + dirX * spec.l2 * proj2 + convergeX * 0.55 + state.tipBendX;
-  const p2y = p1y + dirY * spec.l2 * proj2 + tuckY;
+  const tuckY = curl > 0.55 ? (curl - 0.55) * 2.2 : 0;
+  const p2x = p1x + eDirX * spec.l2 * proj2 + convergeX * 0.52 + state.tipBendX;
+  const p2y = p1y + eDirY * spec.l2 * proj2 + tuckY;
 
   const distalInFront = curl > 0.44;
   const lateralBendX = state.tipBendX * 0.22;
@@ -332,9 +340,9 @@ function computeFingerGeometry(spec: FingerSpec, state: FingerState): ComputedFi
     0
   );
 
-  // When nearly straight, draw one sleek unified finger silhouette so there is zero visible joint seam
+  // When nearly straight (or gently flexed in dorsal view), draw one sleek unified finger silhouette so there is zero visible joint seam
   const fullExtendedPath =
-    curl < 0.28
+    curl < 0.44
       ? buildTaperedSegmentPath(
           p0x,
           p0y + 2.5,
@@ -400,6 +408,7 @@ interface SingleHandSvgProps {
   bodyPose?: BodyPose;
   restPoseBlend?: RestPoseBlend;
   torsoYaw?: number;
+  headYaw?: number;
   isMale: boolean;
   lightDir: LightDirection;
   shadeMult: number;
@@ -427,6 +436,7 @@ const SingleHandSvg: React.FC<SingleHandSvgProps> = ({
   bodyPose = 'relaxed' as BodyPose,
   restPoseBlend,
   torsoYaw = 0,
+  headYaw = 0,
   isMale,
   lightDir,
   shadeMult,
@@ -438,11 +448,49 @@ const SingleHandSvg: React.FC<SingleHandSvgProps> = ({
   if (state.opacity <= 0.02) return null;
 
   const isLeft = side === 'left';
-  const mirrorX = isLeft ? -1 : 1;
   // Noticeably larger, broader masculine gesturing hands vs slender feminine hands
   const genderScaleX = isMale ? 1.19 : 0.94;
   const genderScaleY = isMale ? 1.17 : 0.96;
-  const sx = state.scale * genderScaleX * mirrorX;
+  const isStandardHand = (state.handMode ?? 'standard') === 'standard';
+
+  const clampedYaw = clamp(torsoYaw, -80, 80);
+  const yawRad = (clampedYaw * Math.PI) / 180;
+  const yawSin = Math.sin(yawRad);
+  const effectiveTurnYaw = clamp(torsoYaw + headYaw * 0.22, -80, 80);
+  const turnSin = Math.sin((effectiveTurnYaw * Math.PI) / 180);
+  // When turning deeply toward viewer's right (yaw > 0), the left hand is in front; when turning left, the right hand is in front.
+  // Keep normal debate seating angles (±22°) cleanly in palm view (backView = 0), and turn the near/front hand to dorsal ("dorso") on deep turns (>40°–90°).
+  const nearHandSin = isLeft ? turnSin : -turnSin;
+  const nearTurnBackRaw = clamp((nearHandSin - 0.60) / 0.30, 0, 1);
+  const nearTurnBackSmooth = nearTurnBackRaw * nearTurnBackRaw * (3 - 2 * nearTurnBackRaw);
+
+  const art = state.fingers;
+  const backView = Math.max(clamp(art.backView, 0, 1), nearTurnBackSmooth);
+
+  // Standard hand orientation (local coords have thumb/V at -X and ring/pinky at +X):
+  // - Dorsal view (backView >= 0.5): thumb/V point OUTWARD/UP, curled ring/pinky point INWARD
+  // - Palm view   (backView <  0.5): thumb/V point INWARD/DOWN, curled ring/pinky point OUTWARD
+  const mirrorX = isStandardHand
+    ? isLeft
+      ? backView >= 0.5
+        ? 1
+        : -1
+      : backView >= 0.5
+        ? -1
+        : 1
+    : isLeft
+      ? -1
+      : 1;
+
+  // Smooth edge-on 3D foreshortening strictly around the palm<->dorsal flip crossover (backView ≈ 0.5)
+  const flipBand = clamp(Math.abs(backView - 0.5) / 0.14, 0, 1);
+  const flipSmooth = isStandardHand ? 0.38 + 0.62 * (flipBand * flipBand * (3 - 2 * flipBand)) : 1;
+
+  // Subtle 3D foreshortening when a raised standard open hand gently twists at the wrist
+  const wristTurnSquash = isStandardHand
+    ? 1 - Math.min(0.14, Math.abs(state.wristWave) * 0.0085)
+    : 1;
+  const sx = state.scale * genderScaleX * wristTurnSquash * flipSmooth * mirrorX;
   const sy = state.scale * genderScaleY;
   const gradId = `${uid}-handShade-${side}`;
   const fingerGradId = `${uid}-fingerCyl-${side}`;
@@ -466,20 +514,8 @@ const SingleHandSvg: React.FC<SingleHandSvgProps> = ({
   const padHighlight = 'rgba(255, 249, 244, 0.30)';
   const ridgeHighlight = 'rgba(255, 250, 245, 0.24)';
   // Light-side rim offset for cylindrical finger specular ridge
-  const lightOnLocalLeft = (lightDir === 'left' && !isLeft) || (lightDir === 'right' && isLeft);
+  const lightOnLocalLeft = (lightDir === 'left' && mirrorX > 0) || (lightDir === 'right' && mirrorX < 0);
   const cylHighlightOffset = lightOnLocalLeft ? -0.9 : 0.9;
-
-  const clampedYaw = clamp(torsoYaw, -80, 80);
-  const yawRad = (clampedYaw * Math.PI) / 180;
-  const yawSin = Math.sin(yawRad);
-  // When turning toward viewer's right (torsoYaw > 0), the left hand is in front; when turning left, the right hand is in front.
-  // On deep side turns (~45°–90°), the near/front hand naturally shows its dorsal back ("dorso da mão").
-  const nearHandSin = isLeft ? yawSin : -yawSin;
-  const nearTurnBackRaw = clamp((nearHandSin - 0.34) / 0.50, 0, 1);
-  const nearTurnBackSmooth = nearTurnBackRaw * nearTurnBackRaw * (3 - 2 * nearTurnBackRaw);
-
-  const art = state.fingers;
-  const backView = Math.max(clamp(art.backView, 0, 1), nearTurnBackSmooth);
 
   const computedFingers = FINGER_SPECS.map((spec) =>
     computeFingerGeometry(spec, art[spec.key])
@@ -627,9 +663,9 @@ const SingleHandSvg: React.FC<SingleHandSvgProps> = ({
   const clampedDeviation = clamp(wristDeviation, -46, 46);
   const clampedWristWave = (forearmAngleDeg + clampedDeviation - state.rotate) * mirrorX;
 
-  // Sculpted organic palm path matching all 4 knuckle anchors smoothly with anatomical wrist heel taper
+  // Sculpted organic palm path matching all 4 knuckle anchors smoothly with anatomical wrist heel taper & dorsal fullness
   const palmPath =
-    'M -9.8,1.0 C -14.2,-6.0 -16.0,-16.5 -13.4,-26.5 C -10.8,-30.5 -5.8,-31.4 -2.8,-31.6 C 1.2,-31.8 6.4,-30.8 10.8,-27.4 C 14.5,-24.5 15.4,-17.5 14.4,-10.2 C 13.4,-4.4 11.4,-0.8 9.2,1.0 Q 0,3.2 -9.8,1.0 Z';
+    'M -9.2,1.6 C -13.6,-5.8 -15.4,-16.2 -13.0,-26.4 C -10.6,-30.6 -5.8,-31.4 -2.8,-31.6 C 1.2,-31.8 6.4,-30.8 10.8,-27.4 C 14.2,-24.6 15.0,-17.4 14.0,-10.0 C 13.0,-4.2 11.2,-0.6 9.0,1.6 Q 0,3.6 -9.2,1.6 Z';
 
   return (
     <g>
@@ -1130,6 +1166,17 @@ const SingleHandSvg: React.FC<SingleHandSvgProps> = ({
                 />
                 <path d={f.proximalPath} fill={`url(#${fingerGradId})`} />
                 <path d={f.proximalPath} fill={`url(#${gradId})`} opacity="0.58" />
+                {f.distalInFront && backView > 0.55 && (
+                  /* Dorsal folded knuckle dome when viewed from behind (fingers curl away behind palm) */
+                  <ellipse
+                    cx={f.p1x.toFixed(2)}
+                    cy={(f.p1y + 0.6).toFixed(2)}
+                    rx={(f.spec.w1 * 0.96).toFixed(2)}
+                    ry={(f.spec.w1 * 0.72).toFixed(2)}
+                    fill={padHighlight}
+                    opacity="0.72"
+                  />
+                )}
                 {!f.distalInFront && (
                   <>
                     <path
@@ -1292,7 +1339,7 @@ const SingleHandSvg: React.FC<SingleHandSvgProps> = ({
 
         {/* Layer 4: Curled distal fingers folding cleanly IN FRONT of the palm with deep contact shadows */}
         {computedFingers.map((f) => {
-          if (f.fullExtendedPath || !f.distalInFront) return null;
+          if (backView > 0.55 || f.fullExtendedPath || !f.distalInFront) return null;
           const foldDepth = clamp((f.curl - 0.44) / 0.56, 0, 1);
           return (
             <g key={`front-${f.spec.key}`}>
@@ -1303,7 +1350,7 @@ const SingleHandSvg: React.FC<SingleHandSvgProps> = ({
                 transform={`translate(${(0.5 + shadowDx * 0.18).toFixed(2)}, ${(2.0 + foldDepth * 1.8).toFixed(2)})`}
                 opacity={(0.55 + foldDepth * 0.42).toFixed(2)}
               />
-              {/* Folded finger cushion with cylindrical shading & defining rim */}
+              {/* Folded finger cushion tucked clearly inward toward the palm with rounded top PIP knuckle */}
               <path
                 d={f.distalPath}
                 fill={skinColor}
@@ -1312,18 +1359,26 @@ const SingleHandSvg: React.FC<SingleHandSvgProps> = ({
               />
               <path d={f.distalPath} fill={`url(#${fingerGradId})`} />
               <path d={f.distalPath} fill={`url(#${gradId})`} opacity="0.62" />
-              {/* Warm knuckle top highlight + deep bottom curl crease */}
+              {/* Rounded upper PIP knuckle cap & highlight reading clearly as curled downward onto palm */}
               <ellipse
                 cx={f.p1x.toFixed(2)}
-                cy={(f.p1y - 0.4).toFixed(2)}
-                rx={(f.spec.w1 * 0.78).toFixed(2)}
-                ry={(f.spec.w1 * 0.52).toFixed(2)}
+                cy={(f.p1y + 0.1).toFixed(2)}
+                rx={(f.spec.w1 * 0.94).toFixed(2)}
+                ry={(f.spec.w1 * 0.64).toFixed(2)}
                 fill={padHighlight}
               />
+              {/* Soft DIP crease partway down folded finger & deeper contact shadow under tucked fingertip */}
               <path
-                d={`M ${(f.p2x - f.spec.w2 * 0.98).toFixed(2)},${(f.p2y + f.spec.w2 * 0.45).toFixed(2)} Q ${f.p2x.toFixed(2)},${(f.p2y + f.spec.w2 * 1.15).toFixed(2)} ${(f.p2x + f.spec.w2 * 0.98).toFixed(2)},${(f.p2y + f.spec.w2 * 0.45).toFixed(2)}`}
+                d={`M ${(f.p1x - f.spec.w1 * 0.72).toFixed(2)},${(f.p1y + (f.p2y - f.p1y) * 0.56).toFixed(2)} Q ${(f.p1x + (f.p2x - f.p1x) * 0.56).toFixed(2)},${(f.p1y + (f.p2y - f.p1y) * 0.56 + 1.1).toFixed(2)} ${(f.p1x + f.spec.w1 * 0.72).toFixed(2)},${(f.p1y + (f.p2y - f.p1y) * 0.56).toFixed(2)}`}
+                stroke={softCreaseStroke}
+                strokeWidth="0.88"
+                strokeLinecap="round"
+                fill="none"
+              />
+              <path
+                d={`M ${(f.p2x - f.spec.w2 * 0.92).toFixed(2)},${(f.p2y + f.spec.w2 * 0.58).toFixed(2)} Q ${f.p2x.toFixed(2)},${(f.p2y + f.spec.w2 * 1.32).toFixed(2)} ${(f.p2x + f.spec.w2 * 0.92).toFixed(2)},${(f.p2y + f.spec.w2 * 0.58).toFixed(2)}`}
                 stroke={creaseStroke}
-                strokeWidth="1.1"
+                strokeWidth="1.25"
                 strokeLinecap="round"
                 fill="none"
               />
@@ -1420,6 +1475,7 @@ export const HandGestures: React.FC<HandGesturesProps> = ({
   bodyPose = 'relaxed' as BodyPose,
   restPoseBlend,
   torsoYaw = 0,
+  headYaw = 0,
   isMale,
   lightDir,
   shadeMult,
@@ -1527,58 +1583,36 @@ export const HandGestures: React.FC<HandGesturesProps> = ({
         </linearGradient>
       </defs>
 
-      <SingleHandSvg
-        side="left"
-        state={hands.left}
-        uid={uid}
-        skinColor={skinColor}
-        shirtColor={shirtColor}
-        shirtSecondaryColor={shirtSecondaryColor}
-        clothingStyle={clothingStyle}
-        clothingPattern={clothingPattern}
-        bodyType={bodyType}
-        bustSize={bustSize}
-        bustSeparation={bustSeparation}
-        shoulderWidth={shoulderWidth}
-        armMuscularity={armMuscularity}
-        trapeziusSize={trapeziusSize}
-        bodyPose={bodyPose}
-        restPoseBlend={restPoseBlend}
-        torsoYaw={torsoYaw}
-        isMale={isMale}
-        lightDir={lightDir}
-        shadeMult={shadeMult}
-        shoulderShiftX={shoulderShiftX}
-        shoulderBreathY={shoulderBreathY}
-        shoulderBreathScale={shoulderBreathScale}
-        shoulderTilt={shoulderTilt}
-      />
-      <SingleHandSvg
-        side="right"
-        state={hands.right}
-        uid={uid}
-        skinColor={skinColor}
-        shirtColor={shirtColor}
-        shirtSecondaryColor={shirtSecondaryColor}
-        clothingStyle={clothingStyle}
-        clothingPattern={clothingPattern}
-        bodyType={bodyType}
-        bustSize={bustSize}
-        bustSeparation={bustSeparation}
-        shoulderWidth={shoulderWidth}
-        armMuscularity={armMuscularity}
-        trapeziusSize={trapeziusSize}
-        bodyPose={bodyPose}
-        restPoseBlend={restPoseBlend}
-        torsoYaw={torsoYaw}
-        isMale={isMale}
-        lightDir={lightDir}
-        shadeMult={shadeMult}
-        shoulderShiftX={shoulderShiftX}
-        shoulderBreathY={shoulderBreathY}
-        shoulderBreathScale={shoulderBreathScale}
-        shoulderTilt={shoulderTilt}
-      />
+      {(torsoYaw > 0 ? (['right', 'left'] as const) : (['left', 'right'] as const)).map((sideKey) => (
+        <SingleHandSvg
+          key={sideKey}
+          side={sideKey}
+          state={sideKey === 'left' ? hands.left : hands.right}
+          uid={uid}
+          skinColor={skinColor}
+          shirtColor={shirtColor}
+          shirtSecondaryColor={shirtSecondaryColor}
+          clothingStyle={clothingStyle}
+          clothingPattern={clothingPattern}
+          bodyType={bodyType}
+          bustSize={bustSize}
+          bustSeparation={bustSeparation}
+          shoulderWidth={shoulderWidth}
+          armMuscularity={armMuscularity}
+          trapeziusSize={trapeziusSize}
+          bodyPose={bodyPose}
+          restPoseBlend={restPoseBlend}
+          torsoYaw={torsoYaw}
+          headYaw={headYaw}
+          isMale={isMale}
+          lightDir={lightDir}
+          shadeMult={shadeMult}
+          shoulderShiftX={shoulderShiftX}
+          shoulderBreathY={shoulderBreathY}
+          shoulderBreathScale={shoulderBreathScale}
+          shoulderTilt={shoulderTilt}
+        />
+      ))}
     </g>
   );
 };

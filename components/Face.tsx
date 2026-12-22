@@ -597,19 +597,19 @@ function buildSculptedProfileAnchors(
     [164.5, crownY + 4.8],                                     // 1: upper forehead dome (natural rounded sweep)
     [178.0, 93.5],                                             // 2: frontal bossing (gentle slope, zero forward bulge)
     [184.5 + browFwd, 118.0],                                  // 3: noble brow ridge (tucked naturally behind subnasale & chin)
-    [178.2, 138.5],                                            // 4: crisp nasion (aligns right onto nasal root!)
-    [185.8 + cheekFwd * 0.72, 164.5],                          // 5: malar / cheek plane stepping forward from nasion
-    [193.5, 194.0],                                            // 6: subnasale (aligned with noseCenterX, clearly ahead of brow)
-    [199.8 + chinFwd * 0.14, mouthY - 5.8],                    // 7: upper lip / philtrum projection
-    [194.6 + chinFwd * 0.10, mouthY + 0.5],                    // 8: oral fissure tuck
-    [197.6 + chinFwd * 0.14, mouthY + 7.2],                    // 9: lower lip fullness
-    [186.0 + chinFwd * 0.12, mouthY + 17.2],                   // 10: refined mentolabial sulcus
-    [194.6 + chinFwd, chinTipY],                               // 11: pogonion (proud sculpted chin tip ahead of brow)
-    [177.2 + chinFwd * 0.45, chinBaseY],                       // 12: menton (clean chin base)
-    [154.5, chinBaseY - (isMale ? 6.5 : 5.8) + jawDrop * 0.25], // 13: sleek taut submental plane (zero drooping notch)
-    [gonialX, gonialY],                                        // 14: gonion (clean mandibular corner below ear)
-    [108.5 + jawBackX * 0.25, 200.0 + jawDrop * 0.18],         // 15: ascending ramus / mastoid
-    [81.0 + occiputBack * 0.65, 169.5],                        // 16: lower occiput / nape curve
+    [178.6, 138.8],                                            // 4: crisp nasion (aligns right onto nasal root)
+    [186.2 + cheekFwd * 0.72, 164.8],                          // 5: malar / cheek plane stepping forward from nasion
+    [193.8, 194.2],                                            // 6: subnasale (aligned with noseCenterX, clearly ahead of brow)
+    [200.2 + chinFwd * 0.14, mouthY - 5.2],                    // 7: upper lip / philtrum projection (gentler curved sweep)
+    [194.8 + chinFwd * 0.10, mouthY + 0.6],                    // 8: oral fissure tuck
+    [197.9 + chinFwd * 0.14, mouthY + 7.4],                    // 9: lower lip fullness
+    [185.6 + chinFwd * 0.12, mouthY + 17.6],                   // 10: refined mentolabial sulcus
+    [195.0 + chinFwd, chinTipY],                               // 11: pogonion (proud sculpted chin tip ahead of brow)
+    [177.0 + chinFwd * 0.45, chinBaseY - 0.6],                 // 12: menton (clean chin base)
+    [152.5, chinBaseY - (isMale ? 8.2 : 7.6) + jawDrop * 0.20], // 13: taut sculpted submental plane cleanly clearing throat
+    [gonialX, gonialY - 0.8],                                  // 14: gonion (clean mandibular corner below ear)
+    [108.0 + jawBackX * 0.25, 199.5 + jawDrop * 0.18],         // 15: ascending ramus / mastoid seating directly onto nape
+    [81.8 + occiputBack * 0.65, 170.5],                        // 16: lower occiput / nape curve flowing cleanly to neck
     [68.0 + occiputBack, 129.0],                               // 17: occiput peak (classic full 3D Loomis cranium depth)
     [85.5 + occiputBack * 0.45, 84.5],                         // 18: upper parietal dome
     [110.5, crownY + 2.5],                                     // 19: back crown
@@ -624,6 +624,11 @@ function buildSculptedProfileAnchors(
 type ProfileHairPaths = {
   mainCap: string;
   fadeLayer?: string;
+  fadeGradCoords?: [number, number, number, number];
+  fadeClipLine?: string;
+  fadeWeightLine?: string;
+  fadeTexture?: string;
+  fadePeakOpacity?: number;
   overEarAccent?: string;
   shadows: string;
   highlights: string;
@@ -666,25 +671,46 @@ function buildProfileHairGeometry(
     `${c(frontX - 10, frontY - 16 - loft * 0.6, 162, crownY - 8 - loft, 132, crownY - 9 - loft)} ` +
     `${c(94 - backExtra * 0.4, crownY - 10 - loft * 0.85, occX - 10 - backExtra, 96, occX - 8 - backExtra, 136)}`;
 
+  // Helper producing raw pitched [x,y] coordinates for the profile hair fade gradient
+  const ptRaw = (rx: number, ry: number): [number, number] => {
+    const [px, py] = applyFacePitchPoint(rx, ry, sinP, cosP);
+    return [dir >= 0 ? px : 300 - px, py];
+  };
+
   // Male ultra-short / military / high-fade / barber fade styles
   if (styleKey === 'buzz-cut' || styleKey === 'military-cut') {
     const isMil = styleKey === 'military-cut';
+    const topEdgeY = isMil ? 124 : 138;
     const mainCap =
-      `${m(184, 88)} ${crownOuter(184, 88, isMil ? 1.5 : -0.5, 0.5)} ` +
-      `${c(occX - 6, 158, occX + 2, 174, occX + 12, 184)} ` +
-      `${earBackWrap(occX + 12, 184, 152, 170)} Z`;
+      `${m(184, 88)} ${crownOuter(184, 88, isMil ? 2.2 : -0.5, 0.5)} ` +
+      `${c(occX - 5, isMil ? 132 : 148, occX + 2, isMil ? 142 : 162, occX + 10, isMil ? 146 : 168)} ` +
+      `${c(98, isMil ? 138 : 154, 118, isMil ? 126 : 140, 149, isMil ? 126 : 136)} ` +
+      `${c(152, 112, 162, 96, 174, 85)} Z`;
     const fadeLayer =
-      `${m(occX + 10, 186)} ${c(occX + 12, 202, 98, 214, 108, 216)} ` +
-      `${c(112, 202, 112, 186, 114, 170)} ` +
-      `${c(117, 155, 125, 148, 135, 148)} ` +
-      `${c(139, 156, 139, 174, 138, 184)} ` +
-      `${c(142, 168, 144, 144, 148, 132)} ` +
-      `${c(134, 134, 112, 146, occX + 10, 186)} Z`;
+      `${m(occX + 4, isMil ? 140 : 154)} ${c(occX + 4, 178, 92, 212, 108, 222)} ` +
+      `${c(112, 202, 112, 180, 114, 168)} ${c(117, 154, 125, 148, 136, 148)} ` +
+      `${c(140, 156, 140, 178, 138, 192)} ${c(143, 174, 146, 144, 152, isMil ? 118 : 128)} ` +
+      `${c(132, topEdgeY - 8, 104, topEdgeY - 2, occX + 4, isMil ? 140 : 154)} Z`;
+    const [gx1, gy1] = ptRaw(116, isMil ? 122 : 130);
+    const [gx2, gy2] = ptRaw(112, isMil ? 196 : 214);
+    const fadeWeightLine = `${m(occX + 8, isMil ? 145 : 164)} ${q(110, isMil ? 128 : 142, 152, isMil ? 126 : 136)}`;
+    const fadeClipLine = isMil
+      ? `${m(178, 88)} ${c(162, 96, 152, 112, 148, 132)} ${c(145, 146, 142, 162, 140, 174)}`
+      : `${m(176, 86)} ${c(160, 96, 152, 112, 149, 134)} ${c(146, 148, 142, 166, 139, 182)}`;
+    const fadeTexture =
+      `${m(102, isMil ? 146 : 158)} ${q(122, isMil ? 138 : 150, 144, isMil ? 139 : 150)} ` +
+      `${m(96, isMil ? 158 : 172)} ${q(116, isMil ? 150 : 164, 140, isMil ? 151 : 164)} ` +
+      `${m(100, isMil ? 170 : 184)} ${q(110, isMil ? 168 : 180, 116, isMil ? 166 : 178)}`;
     return {
       mainCap,
       fadeLayer,
-      fadeOpacity: isMil ? 0.46 : 0.62,
-      shadows: `${m(104, 100)} ${q(88, 128, 94, 164)}`,
+      fadeGradCoords: [gx1, gy1, gx2, gy2],
+      fadePeakOpacity: isMil ? 0.82 : 0.90,
+      fadeWeightLine,
+      fadeClipLine,
+      fadeTexture,
+      fadeOpacity: 1,
+      shadows: `${m(104, 100)} ${q(88, 122, 94, isMil ? 138 : 154)}`,
       highlights: `${m(158, crownY + 2)} ${q(134, crownY - 2, 110, crownY + 4)}`,
     };
   }
@@ -694,32 +720,57 @@ function buildProfileHairGeometry(
     const isCurly = styleKey === 'curly-fade';
     const isCrop = styleKey === 'textured-crop';
     const loft = isHigh ? 14 : isCurly ? 13 : isCrop ? 9 : 8;
+    // Sculpted side weight line (higher for high-fade skin degradê, curved mid-low for fade-short / curly-fade)
+    const sideTopOccY = isHigh ? 132 : isCurly ? 152 : 146;
+    const sideTopMidY = isHigh ? 120 : isCurly ? 138 : 134;
+    const sideTopTempleY = isHigh ? 116 : isCurly ? 134 : 130;
+    const sideCurveBack =
+      `${c(occX - 6, sideTopOccY - 12, occX + 2, sideTopOccY - 2, occX + 10, sideTopOccY)} ` +
+      `${c(96, sideTopOccY - 6, 118, sideTopMidY, 148, sideTopTempleY)} ` +
+      `${c(152, 110, 162, 96, 174, 85)}`;
     const mainCap = isCurly
       ? `${m(188, 94)} ${c(192, 74, 178, crownY - 12 - loft * 0.5, 164, crownY - 10 - loft * 0.5)} ` +
         `${c(152, crownY - 16 - loft, 134, crownY - 16 - loft, 124, crownY - 9 - loft * 0.7)} ` +
         `${c(110, crownY - 13 - loft * 0.6, 94, crownY - 4 - loft * 0.3, 88, 86)} ` +
-        `${c(74, 98, 70, 120, occX - 6, 138)} ` +
-        `${c(occX - 6, 156, occX + 2, 168, occX + 10, 178)} ` +
-        `${earBackWrap(occX + 10, 178, 150, 172)} Z`
+        `${c(74, 98, 70, 118, occX - 6, sideTopOccY - 18)} ` +
+        `${sideCurveBack} Z`
       : isCrop
         ? `${m(192, 104)} ${c(192, 86, 184, crownY - 4 - loft * 0.6, 164, crownY - 8 - loft)} ` +
-          `${c(134, crownY - 11 - loft, 96, crownY - 8 - loft * 0.5, occX - 6, 136)} ` +
-          `${c(occX - 6, 156, occX + 2, 172, occX + 10, 180)} ` +
-          `${earBackWrap(occX + 10, 180, 150, 176)} ${c(166, 98, 180, 104, 192, 104)} Z`
+          `${c(134, crownY - 11 - loft, 96, crownY - 8 - loft * 0.5, occX - 6, sideTopOccY - 16)} ` +
+          `${sideCurveBack} ${c(166, 98, 180, 104, 192, 104)} Z`
         : `${m(189, 90)} ${crownOuter(189, 90, loft, 2)} ` +
-          `${c(occX - 6, 156, occX + 2, 170, occX + 10, 180)} ` +
-          `${earBackWrap(occX + 10, 180, isHigh ? 142 : 150, isHigh ? 168 : 178)} Z`;
+          `${sideCurveBack} Z`;
     const fadeLayer =
-      `${m(occX + 6, 166)} ${c(occX + 4, 188, 94, 214, 108, 218)} ` +
-      `${c(112, 200, 112, 180, 114, 168)} ${c(118, 154, 126, 148, 136, 148)} ` +
-      `${c(140, 156, 140, 178, 138, 188)} ${c(142, 170, 144, 144, 150, 128)} ` +
-      `${c(134, 128, 106, 136, occX + 6, 166)} Z`;
+      `${m(occX + 4, sideTopOccY - 6)} ${c(occX + 4, 176, 92, 212, 108, 224)} ` +
+      `${c(112, 204, 112, 180, 114, 168)} ${c(118, 154, 126, 148, 136, 148)} ` +
+      `${c(140, 156, 140, 178, 138, 192)} ${c(143, 174, 146, 144, 152, sideTopTempleY - 8)} ` +
+      `${c(130, sideTopMidY - 10, 102, sideTopOccY - 12, occX + 4, sideTopOccY - 6)} Z`;
+    // Multi-stop vertical gradient coordinates running from dense hair at the weight line down to bare skin at nape/ear
+    const [gx1, gy1] = ptRaw(118, sideTopMidY - 4);
+    const [gx2, gy2] = ptRaw(112, isHigh ? 196 : 218);
+    // Crisp barber temple C-cup contour + nape line + weight line transition
+    const fadeWeightLine = `${m(occX + 8, sideTopOccY - 1)} ${c(98, sideTopOccY - 6, 120, sideTopMidY + 1, 148, sideTopTempleY)}`;
+    const fadeClipLine =
+      `${m(176, 86)} ${c(162, 95, 153, 108, 149, 132)} ` +
+      `${c(146, 144, 142, 152, 139, 162)} ${q(141, 174, 139, 186)}`;
+    // Subtle clipper/stubble gradation bands in the mid-fade zone so the shaved degradê reads unmistakably on side turns
+    const fadeTexture =
+      `${m(occX + 10, sideTopOccY + 10)} ${c(100, sideTopMidY + 8, 122, sideTopMidY + 12, 146, sideTopTempleY + 12)} ` +
+      `${m(occX + 14, sideTopOccY + 22)} ${c(104, sideTopMidY + 20, 122, sideTopMidY + 22, 143, sideTopTempleY + 24)} ` +
+      `${m(occX + 18, sideTopOccY + 34)} ${q(104, sideTopMidY + 32, 114, sideTopMidY + 30)}`;
     return {
       mainCap,
       fadeLayer,
-      fadeOpacity: isHigh ? 0.52 : 0.68,
-      shadows: `${m(166, crownY - 2)} ${c(136, crownY - 8 - loft * 0.4, 104, 96, occX + 2, 142)}`,
-      highlights: `${m(172, crownY - 4 - loft * 0.5)} ${q(136, crownY - 12 - loft * 0.7, 106, 86)}`,
+      fadeGradCoords: [gx1, gy1, gx2, gy2],
+      fadePeakOpacity: isHigh ? 0.90 : 0.95,
+      fadeWeightLine,
+      fadeClipLine,
+      fadeTexture,
+      fadeOpacity: 1,
+      shadows: `${m(166, crownY - 2)} ${c(136, crownY - 8 - loft * 0.4, 104, 96, occX + 2, sideTopOccY - 6)}`,
+      highlights: isCurly
+        ? `${m(172, crownY - 6 - loft * 0.5)} ${q(152, crownY - 14 - loft * 0.8, 136, crownY - 8 - loft * 0.6)} ${m(124, crownY - 8 - loft * 0.5)} ${q(108, crownY - 6 - loft * 0.3, 94, 86)}`
+        : `${m(172, crownY - 4 - loft * 0.5)} ${q(136, crownY - 12 - loft * 0.7, 106, 86)}`,
     };
   }
 
@@ -731,27 +782,52 @@ function buildProfileHairGeometry(
     const loft = isPomp ? 24 : isMohawk ? 22 : isUndercut ? 18 : 14;
     const frontTipX = isPomp ? 202 : isUndercut ? 198 : isMohawk ? 198 : 188;
     const frontTipY = isPomp ? 82 : isUndercut ? 88 : isMohawk ? 78 : 88;
+    const hasSideFade = isUndercut || isMohawk;
     const mainCap = isMohawk
       ? `${m(188, 92)} ${c(198, 72, 198, 56, 184, 48)} ` +
         `${q(172, 54, 164, 44)} ${q(152, 52, 142, 42)} ${q(128, 54, 118, 46)} ` +
-        `${c(100, 58, 84, 84, occX - 8, 134)} ` +
-        `${c(occX - 8, 158, occX + 4, 184, occX + 12, 194)} ` +
-        `${earBackWrap(occX + 12, 194, 148, 178)} Z`
-      : `${m(184, 92)} ${c(196, 88, frontTipX + 4, frontTipY - 12, frontTipX - 6, crownY - loft * 0.6)} ` +
-        `${c(178, crownY - loft, 130, crownY - loft * 0.9, 96, crownY - 2)} ` +
-        `${c(occX - 10, 90, occX - 12, 118, occX - 8, 144)} ` +
-        `${c(occX - 6, 172, occX + 2, 192, occX + 10, 206)} ` +
-        `${earBackWrap(occX + 10, 206, 148, 186)} Z`;
-    const fadeLayer = isUndercut || isMohawk
-      ? `${m(occX + 6, 162)} ${c(occX + 4, 186, 94, 214, 106, 216)} ${c(112, 200, 112, 178, 114, 166)} ` +
-        `${c(118, 152, 128, 148, 136, 148)} ${c(140, 156, 140, 176, 138, 188)} ` +
-        `${c(142, 168, 144, 142, 150, 126)} ${c(134, 126, 104, 134, occX + 6, 162)} Z`
+        `${c(100, 58, 84, 84, occX - 8, 128)} ` +
+        `${c(occX - 6, 148, occX + 2, 162, occX + 10, 168)} ` +
+        `${c(98, 152, 120, 134, 148, 122)} ${c(154, 104, 170, 94, 188, 92)} Z`
+      : isUndercut
+        ? `${m(184, 92)} ${c(196, 88, frontTipX + 4, frontTipY - 12, frontTipX - 6, crownY - loft * 0.6)} ` +
+          `${c(178, crownY - loft, 130, crownY - loft * 0.9, 96, crownY - 2)} ` +
+          `${c(occX - 10, 88, occX - 12, 112, occX - 8, 126)} ` +
+          `${c(92, 128, 124, 118, 156, 110)} ${c(166, 100, 176, 94, 184, 92)} Z`
+        : `${m(184, 92)} ${c(196, 88, frontTipX + 4, frontTipY - 12, frontTipX - 6, crownY - loft * 0.6)} ` +
+          `${c(178, crownY - loft, 130, crownY - loft * 0.9, 96, crownY - 2)} ` +
+          `${c(occX - 10, 90, occX - 12, 118, occX - 8, 144)} ` +
+          `${c(occX - 6, 172, occX + 2, 192, occX + 10, 206)} ` +
+          `${earBackWrap(occX + 10, 206, 148, 186)} Z`;
+    const fadeLayer = hasSideFade
+      ? `${m(occX + 2, isUndercut ? 122 : 146)} ${c(occX + 2, 174, 92, 212, 108, 224)} ${c(112, 202, 112, 178, 114, 166)} ` +
+        `${c(118, 152, 128, 148, 136, 148)} ${c(140, 156, 140, 176, 138, 192)} ` +
+        `${c(143, 172, 148, 138, 156, isUndercut ? 106 : 120)} ${c(130, isUndercut ? 114 : 128, 98, isUndercut ? 122 : 140, occX + 2, isUndercut ? 122 : 146)} Z`
+      : undefined;
+    const [gx1, gy1] = ptRaw(118, isUndercut ? 112 : 126);
+    const [gx2, gy2] = ptRaw(112, isUndercut ? 198 : 210);
+    const fadeWeightLine = hasSideFade
+      ? isUndercut
+        ? `${m(occX - 6, 126)} ${c(96, 126, 124, 118, 156, 110)}`
+        : `${m(occX + 8, 162)} ${c(100, 148, 122, 132, 148, 122)}`
+      : undefined;
+    const fadeClipLine = hasSideFade
+      ? `${m(172, 92)} ${c(160, 102, 152, 116, 148, 136)} ${c(145, 148, 141, 160, 139, 182)}`
+      : undefined;
+    const fadeTexture = hasSideFade
+      ? `${m(occX + 8, isUndercut ? 138 : 158)} ${c(102, isUndercut ? 134 : 152, 124, isUndercut ? 128 : 144, 146, isUndercut ? 122 : 138)} ` +
+        `${m(occX + 12, isUndercut ? 152 : 172)} ${c(106, isUndercut ? 148 : 166, 124, isUndercut ? 142 : 158, 142, isUndercut ? 136 : 152)}`
       : undefined;
     return {
       mainCap,
       fadeLayer,
-      fadeOpacity: 0.56,
-      shadows: `${m(182, 82)} ${c(154, crownY - loft * 0.35, 116, crownY + 8, occX + 6, 148)}`,
+      fadeGradCoords: hasSideFade ? [gx1, gy1, gx2, gy2] : undefined,
+      fadePeakOpacity: isUndercut ? 0.88 : 0.92,
+      fadeWeightLine,
+      fadeClipLine,
+      fadeTexture,
+      fadeOpacity: 1,
+      shadows: `${m(182, 82)} ${c(154, crownY - loft * 0.35, 116, crownY + 8, occX + 6, isUndercut ? 122 : 148)}`,
       highlights: isGel
         ? `${m(188, 76)} ${c(162, crownY - loft * 0.65, 124, crownY - loft * 0.45, 96, 86)} ${m(180, 84)} ${c(152, crownY - loft * 0.25, 118, crownY + 2, 92, 108)}`
         : `${m(184, 72)} ${c(158, crownY - loft * 0.68, 122, crownY - loft * 0.5, 98, 86)}`,
@@ -1830,6 +1906,7 @@ const Face: React.FC<FaceProps> = ({
     shoulderShiftX: 0,
     shoulderTilt: 0,
     torsoYaw: 0,
+    bodyHeadYaw: 0,
     breathState: { ...DEFAULT_BREATH_CHANNELS } as BreathChannels,
     restPoseBlend: { ...DEFAULT_REST_POSE_BLEND } as RestPoseBlend,
     legPoseState: { ...DEFAULT_LEG_POSE_STATE } as LegPoseState,
@@ -1881,6 +1958,7 @@ const Face: React.FC<FaceProps> = ({
     shoulderShiftX,
     shoulderTilt,
     torsoYaw,
+    bodyHeadYaw,
     breathState,
     eyeLidPos,
     pupilPos,
@@ -2495,6 +2573,7 @@ const Face: React.FC<FaceProps> = ({
       shoulderShiftX: 0,
       shoulderTilt: 0,
       torsoYaw: 0,
+      bodyHeadYaw: 0,
     };
     let lastExprWeights = {
       happy: 0,
@@ -2626,9 +2705,9 @@ const Face: React.FC<FaceProps> = ({
         sp.fastEnergy =
           normEnergy >= sp.fastEnergy
             ? normEnergy
-            : normEnergy < 0.01
-              ? dtLerp(sp.fastEnergy, 0, 0.98)
-              : dtLerp(sp.fastEnergy, normEnergy, 0.95);
+            : normEnergy < 0.016
+              ? dtLerp(sp.fastEnergy, 0, 0.99)
+              : dtLerp(sp.fastEnergy, normEnergy, 0.96);
       } else {
         const energyAlpha = normEnergy > sp.fastEnergy ? 0.90 : 0.80;
         sp.fastEnergy = dtLerp(sp.fastEnergy, normEnergy, energyAlpha);
@@ -2637,7 +2716,7 @@ const Face: React.FC<FaceProps> = ({
       const rawStress = useSyncedTimeline
         ? Math.max(syncSample?.onset ?? 0, Math.max(0, sp.fastEnergy - sp.slowEnergy * 0.82))
         : Math.max(0, sp.fastEnergy - sp.slowEnergy * 0.84);
-      sp.smoothStress = dtLerp(sp.smoothStress, rawStress, rawStress > sp.smoothStress ? 0.68 : 0.34);
+      sp.smoothStress = dtLerp(sp.smoothStress, rawStress, rawStress > sp.smoothStress ? 0.78 : 0.58);
 
       const rawSibilance = useSyncedTimeline
         ? syncSample?.sibilance ?? 0
@@ -2655,9 +2734,9 @@ const Face: React.FC<FaceProps> = ({
           ? clamp((f2Energy - f1Energy * 0.72) * 2.2, 0, 1)
           : 0;
 
-      sp.smoothSibilance = dtLerp(sp.smoothSibilance, rawSibilance, useSyncedTimeline ? 0.92 : 0.74);
-      sp.smoothRoundness = dtLerp(sp.smoothRoundness, rawRoundness, useSyncedTimeline ? 0.90 : 0.70);
-      sp.smoothSpread = dtLerp(sp.smoothSpread, rawSpread, useSyncedTimeline ? 0.90 : 0.70);
+      sp.smoothSibilance = dtLerp(sp.smoothSibilance, rawSibilance, useSyncedTimeline ? 0.96 : 0.78);
+      sp.smoothRoundness = dtLerp(sp.smoothRoundness, rawRoundness, useSyncedTimeline ? 0.96 : 0.74);
+      sp.smoothSpread = dtLerp(sp.smoothSpread, rawSpread, useSyncedTimeline ? 0.96 : 0.74);
 
       const brightnessTarget = useSyncedTimeline
         ? syncSample?.brightness ?? 0
@@ -3618,21 +3697,24 @@ const Face: React.FC<FaceProps> = ({
             })();
 
         const syllableCurve = Math.pow(gatedEnergy, useSyncedTimeline ? 1.02 : 1.22);
-        const stressBoost = gatedEnergy > 0.03 ? sp.smoothStress * 5.2 : 0;
+        const stressBoost = gatedEnergy > 0.08 ? sp.smoothStress * 4.4 * clamp(gatedEnergy * 2.2, 0, 1) : 0;
 
         const baseOpen = syllableCurve * 21.8 + stressBoost;
         // Sibilants ('s', 'z', 'ch', 'f') hold a narrow dental aperture (~2.2px) while voiced vowels open full
-        const sibilantAperture = sibilance > 0.40 && gatedEnergy < 0.14 ? 2.2 * sibilance : 0;
-        const sibAtten = useSyncedTimeline ? 0.30 : 0.72;
-        const shapedOpen = clamp(
+        const sibilantAperture = sibilance > 0.40 && gatedEnergy < 0.14 ? 2.1 * sibilance : 0;
+        // Avoid double-attenuating sibilants on the precomputed timeline (already shaped once in streamingAudioPlayer)
+        const sibAtten = useSyncedTimeline ? 0.0 : 0.68;
+        const rawShapedOpen = clamp(
           Math.max(sibilantAperture, baseOpen * (1 - sibilance * sibAtten) * (1 - roundness * 0.16)),
           0,
           24.5
         );
+        // Cleanly snap tiny sub-pixel non-sibilant gaps shut on bilabial closures & pauses
+        const shapedOpen = rawShapedOpen < 0.85 && sibilance < 0.35 ? 0 : rawShapedOpen;
         targetOpen = shapedOpen;
 
-        const closureBlend = clamp(smoothstep(2.4, 0.18, targetOpen), 0, 1);
-        targetLipContact = closureBlend * 0.90;
+        const closureBlend = clamp(smoothstep(2.8, 0.35, targetOpen), 0, 1);
+        targetLipContact = closureBlend * 0.94;
 
         const openWidth = clamp(
           base.width + 1.4 + spread * 11.5 - roundness * 14.5 + sibilance * 4.2 + gatedEnergy * 2.0 + mcCur.mouthWidthDelta * 0.28,
@@ -3702,15 +3784,15 @@ const Face: React.FC<FaceProps> = ({
         : targetOpen > sp.mouth.open
           ? 0.93
           : 0.86;
-      const lipShapeLerp = useSyncedTimeline ? 0.94 : 0.78;
+      const lipShapeLerp = useSyncedTimeline ? 0.96 : 0.80;
       sp.mouth = {
-        width: dtLerp(sp.mouth.width, targetWidth, useSyncedTimeline ? 0.95 : 0.76),
-        open: dtLerp(sp.mouth.open, targetOpen, openLerp),
+        width: dtLerp(sp.mouth.width, targetWidth, useSyncedTimeline ? 0.96 : 0.78),
+        open: useSyncedTimeline ? targetOpen : dtLerp(sp.mouth.open, targetOpen, openLerp),
         upperLipThickness: dtLerp(sp.mouth.upperLipThickness, targetUpperLip, lipShapeLerp),
         lowerLipThickness: dtLerp(sp.mouth.lowerLipThickness, targetLowerLip, lipShapeLerp),
-        cornerCurve: dtLerp(sp.mouth.cornerCurve, targetCornerCurve, useSyncedTimeline ? 0.90 : 0.74),
-        vibration: dtLerp(sp.mouth.vibration, targetVibration, 0.90),
-        lipContact: dtLerp(sp.mouth.lipContact, targetLipContact, 0.98),
+        cornerCurve: dtLerp(sp.mouth.cornerCurve, targetCornerCurve, useSyncedTimeline ? 0.92 : 0.76),
+        vibration: dtLerp(sp.mouth.vibration, targetVibration, 0.92),
+        lipContact: useSyncedTimeline ? targetLipContact : dtLerp(sp.mouth.lipContact, targetLipContact, 0.98),
       };
 
       // Smoothly animate expression shadow intensities
@@ -5541,8 +5623,8 @@ const Face: React.FC<FaceProps> = ({
                 : ['female_collarbone_poise', 'heart_chest', 'open_explain', 'calm_palm', 'two_hands_balance'];
             } else if (curSentiment === Sentiment.DOUBTFUL) {
               pool = isMaleNow
-                ? ['stop_wait_palm', 'point_to_colleague', 'shrug_playful', 'debate_counter', 'applause_ironic', 'two_hands_balance', 'air_quotes', 'chin_think', 'male_chop_emphasis']
-                : ['stop_wait_palm', 'point_to_colleague', 'shrug_playful', 'debate_counter', 'applause_ironic', 'two_hands_balance', 'air_quotes', 'chin_think', 'pinch_tap'];
+                ? ['chin_think', 'chin_think', 'stop_wait_palm', 'point_to_colleague', 'shrug_playful', 'debate_counter', 'applause_ironic', 'two_hands_balance', 'air_quotes', 'male_chop_emphasis']
+                : ['hair_touch', 'hair_touch', 'stop_wait_palm', 'point_to_colleague', 'shrug_playful', 'debate_counter', 'applause_ironic', 'two_hands_balance', 'air_quotes', 'chin_think', 'pinch_tap'];
             } else if (curSentiment === Sentiment.SURPRISED) {
               pool = isMaleNow
                 ? ['hands_on_head_shock', 'stop_wait_palm', 'shrug_playful', 'broadcast_sweep', 'point_to_colleague', 'two_hands_frame', 'air_quotes']
@@ -5569,22 +5651,22 @@ const Face: React.FC<FaceProps> = ({
             startHandGesture(pickPool[Math.floor(Math.random() * pickPool.length)], time, false);
           } else if (curStatus === AgentStatus.THINKING) {
             const thinkPool: GestureChoreographyKind[] = isMaleNow
-              ? ['chin_think', 'male_collar_adjust', 'temple_think', 'hair_scratch']
+              ? ['chin_think', 'chin_think', 'male_collar_adjust', 'temple_think', 'hair_scratch']
               : emotionalTone > 0.45
-                ? ['female_ear_tuck', 'chin_think', 'cheek_rest', 'female_collarbone_poise', 'hair_touch']
-                : ['chin_think', 'female_collarbone_poise', 'temple_think', 'hair_scratch'];
+                ? ['hair_touch', 'hair_touch', 'female_ear_tuck', 'cheek_rest', 'female_collarbone_poise', 'chin_think']
+                : ['hair_touch', 'hair_touch', 'female_collarbone_poise', 'temple_think', 'hair_scratch', 'chin_think'];
             startHandGesture(thinkPool[Math.floor(Math.random() * thinkPool.length)], time, false);
           } else if (curStatus === AgentStatus.LISTENING && he.silentSince > 0 && time - he.silentSince > (playfulFactor > 0.35 ? 1150 : seriousFactor > 0.45 ? 3200 : 2100)) {
             // Expressive attentive listening reactions shaped by gender & personality
             const listenPool: GestureChoreographyKind[] = isMaleNow
               ? playfulFactor > 0.35
-                ? ['applause_ironic', 'hands_on_head_shock', 'stop_wait_palm', 'shrug_playful', 'chin_think', 'two_hands_balance', 'thumbs_up', 'temple_think']
-                : ['chin_think', 'male_collar_adjust', 'two_hands_balance', 'temple_think']
+                ? ['chin_think', 'chin_think', 'applause_ironic', 'hands_on_head_shock', 'stop_wait_palm', 'shrug_playful', 'two_hands_balance', 'thumbs_up', 'temple_think']
+                : ['chin_think', 'chin_think', 'male_collar_adjust', 'two_hands_balance', 'temple_think']
               : playfulFactor > 0.35
-                ? ['applause_ironic', 'hands_on_head_shock', 'stop_wait_palm', 'shrug_playful', 'female_ear_tuck', 'chin_think', 'cheek_rest', 'hair_flip']
+                ? ['hair_touch', 'hair_touch', 'applause_ironic', 'hands_on_head_shock', 'stop_wait_palm', 'shrug_playful', 'female_ear_tuck', 'cheek_rest', 'hair_flip']
                 : seriousFactor > 0.45
-                  ? ['female_collarbone_poise', 'chin_think', 'temple_think']
-                  : ['female_ear_tuck', 'chin_think', 'cheek_rest', 'two_hands_balance'];
+                  ? ['hair_touch', 'hair_touch', 'female_collarbone_poise', 'temple_think', 'chin_think']
+                  : ['hair_touch', 'hair_touch', 'female_ear_tuck', 'cheek_rest', 'two_hands_balance'];
             const filteredListen = listenPool.filter((k) => k !== he.lastKind);
             const pickListen = filteredListen.length > 0 ? filteredListen : listenPool;
             startHandGesture(pickListen[Math.floor(Math.random() * pickListen.length)], time, false);
@@ -5625,7 +5707,7 @@ const Face: React.FC<FaceProps> = ({
           ) {
             he.holdMs = Math.max(0, elapsed - he.attackMs);
           } else if (
-            (he.activeKind === 'chin_think' || he.activeKind === 'temple_think') &&
+            (he.activeKind === 'chin_think' || he.activeKind === 'temple_think' || he.activeKind === 'hair_touch') &&
             curStatus !== AgentStatus.THINKING &&
             curStatus !== AgentStatus.LISTENING &&
             curStatus !== AgentStatus.IDLE &&
@@ -5849,84 +5931,86 @@ const Face: React.FC<FaceProps> = ({
               }
 
               case 'hair_touch': {
-                // Coordinated hand-in-hair gesture: fingers comb & tuck a side strand while head tilts and hair sways!
-                const strokePhase = elapsed * 0.0052;
+                // Coordinated hand-in-hair gesture: fingers comb, twirl & tuck a side strand while head tilts and hair visibly bounces & sways!
+                const strokePhase = elapsed * 0.0062;
                 const stroke = Math.sin(strokePhase);
-                const tuck = 0.5 + 0.5 * Math.sin(strokePhase - 0.5);
+                const tuck = 0.5 + 0.5 * Math.sin(strokePhase - 0.45);
+                const bounceWave = Math.sin(elapsed * 0.0098);
                 const fingers: HandArticulation = {
-                  index: { curl: 0.20 + tuck * 0.24, spread: -5 + stroke * 2.5, tipBendX: -2.2 * tuck },
-                  middle: { curl: 0.16 + tuck * 0.28, spread: 1 + stroke * 2.0, tipBendX: 0 },
-                  ring: { curl: 0.26 + tuck * 0.26, spread: 6, tipBendX: 0 },
-                  pinky: { curl: 0.36 + tuck * 0.24, spread: 11, tipBendX: 0 },
-                  thumb: { angle: -52 + stroke * 4, curl: 0.20 + tuck * 0.12, oppose: 0.12 + tuck * 0.08 },
-                  backView: 0.32,
-                };
-                applyToSide(
-                  'right',
-                  fingers,
-                  242 + stroke * 4.5,
-                  236 + tuck * 7.5,
-                  -15 + stroke * 4.5,
-                  stroke * 5.2,
-                  1.18,
-                  true
-                );
-                // Coordinated face & hair physics reaction
-                faceCoopTarget.headTilt = (7.5 + stroke * 1.6) * coopEnv;
-                faceCoopTarget.headYaw = -8.5 * coopEnv;
-                faceCoopTarget.headPitch = 3.5 * coopEnv;
-                faceCoopTarget.gazeX = 1.2 * coopEnv;
-                faceCoopTarget.gazeY = -0.5 * coopEnv;
-                faceCoopTarget.leftBrowY = -1.8 * coopEnv;
-                faceCoopTarget.rightBrowY = -2.6 * coopEnv;
-                faceCoopTarget.mouthQuirkX = 1.6 * coopEnv * talkMouthAtten;
-                faceCoopTarget.mouthQuirkY = -1.5 * coopEnv * talkMouthAtten;
-                faceCoopTarget.mouthCornerL = -1.8 * coopEnv * talkMouthAtten;
-                faceCoopTarget.mouthCornerR = -3.0 * coopEnv * talkMouthAtten;
-                faceCoopTarget.leftLowerSquint = 0.18 * coopEnv;
-                faceCoopTarget.rightLowerSquint = 0.22 * coopEnv;
-                faceCoopTarget.eyeSquintBoost = 0.24 * coopEnv;
-                faceCoopTarget.hairImpulse = (4.2 + stroke * 7.5) * coopEnv;
-                break;
-              }
-
-              case 'chin_think': {
-                // Exaggerated thoughtful hand on chin: stroking/tapping chin with dramatic brow asymmetry, deep tilt, upward gaze & thinking pout!
-                const thinkTap = 0.5 + 0.5 * Math.sin(elapsed * 0.0056);
-                const chinStroke = Math.sin(elapsed * 0.0038);
-                const fingers: HandArticulation = {
-                  index: { curl: 0.26 + thinkTap * 0.22, spread: -4, tipBendX: -2.4 },
-                  middle: { curl: 0.72 + thinkTap * 0.10, spread: 1, tipBendX: 0 },
-                  ring: { curl: 0.86, spread: 4, tipBendX: 0 },
-                  pinky: { curl: 0.92, spread: 7, tipBendX: 0 },
-                  thumb: { angle: -44 + chinStroke * 4, curl: 0.16, oppose: 0.08 },
+                  index: { curl: 0.22 + tuck * 0.30, spread: -5 + stroke * 3.0, tipBendX: -2.8 * tuck },
+                  middle: { curl: 0.18 + tuck * 0.32, spread: 1 + stroke * 2.4, tipBendX: -1.2 * tuck },
+                  ring: { curl: 0.28 + tuck * 0.28, spread: 6, tipBendX: 0 },
+                  pinky: { curl: 0.38 + tuck * 0.26, spread: 11, tipBendX: 0 },
+                  thumb: { angle: -50 + stroke * 5.5, curl: 0.22 + tuck * 0.14, oppose: 0.14 + tuck * 0.10 },
                   backView: 0.72,
                 };
                 applyToSide(
                   'right',
                   fingers,
-                  184 + chinStroke * 2.5,
-                  314 + thinkTap * 2.2,
-                  -22 + chinStroke * 3.0,
-                  chinStroke * 3.5,
-                  1.20,
+                  238 + stroke * 5.8,
+                  224 + tuck * 10.5,
+                  -18 + stroke * 6.0,
+                  stroke * 6.5,
+                  1.18,
                   true
                 );
-                // Exaggerated contemplative face expression (deep tilt + asymmetric brows + sideways thinking pout!)
-                faceCoopTarget.headYaw = 14.0 * coopEnv;
-                faceCoopTarget.headTilt = -9.2 * coopEnv;
-                faceCoopTarget.headPitch = 7.2 * coopEnv;
+                // Coordinated face & lively hair physics bounce reacting directly to her hand motion
+                faceCoopTarget.headTilt = (8.2 + stroke * 2.2) * coopEnv;
+                faceCoopTarget.headYaw = (-9.5 + stroke * 2.6) * coopEnv;
+                faceCoopTarget.headPitch = 3.2 * coopEnv;
+                faceCoopTarget.gazeX = 1.4 * coopEnv;
+                faceCoopTarget.gazeY = -0.6 * coopEnv;
+                faceCoopTarget.leftBrowY = -2.0 * coopEnv;
+                faceCoopTarget.rightBrowY = -3.0 * coopEnv;
+                faceCoopTarget.mouthQuirkX = 1.8 * coopEnv * talkMouthAtten;
+                faceCoopTarget.mouthQuirkY = -1.6 * coopEnv * talkMouthAtten;
+                faceCoopTarget.mouthCornerL = -1.8 * coopEnv * talkMouthAtten;
+                faceCoopTarget.mouthCornerR = -3.2 * coopEnv * talkMouthAtten;
+                faceCoopTarget.leftLowerSquint = 0.20 * coopEnv;
+                faceCoopTarget.rightLowerSquint = 0.24 * coopEnv;
+                faceCoopTarget.eyeSquintBoost = 0.26 * coopEnv;
+                faceCoopTarget.hairImpulse = (7.0 + bounceWave * 19.5) * coopEnv;
+                break;
+              }
+
+              case 'chin_think': {
+                // Thoughtful male chin-scratching/stroking pose: dorsal knuckles/fingers actively rub the chin with deep tilt, furrowed brow & contemplative gaze
+                const scratchOsc = Math.sin(elapsed * 0.0115);
+                const thinkTap = 0.5 + 0.5 * scratchOsc;
+                const chinStroke = Math.sin(elapsed * 0.0044);
+                const fingers: HandArticulation = {
+                  index: { curl: 0.34 + thinkTap * 0.28, spread: -3 + scratchOsc * 1.4, tipBendX: -2.8 },
+                  middle: { curl: 0.68 + thinkTap * 0.16, spread: 1, tipBendX: -0.8 },
+                  ring: { curl: 0.86, spread: 4, tipBendX: 0 },
+                  pinky: { curl: 0.92, spread: 7, tipBendX: 0 },
+                  thumb: { angle: -42 + chinStroke * 5.0 + scratchOsc * 2.2, curl: 0.18 + thinkTap * 0.10, oppose: 0.10 },
+                  backView: 0.88,
+                };
+                applyToSide(
+                  'right',
+                  fingers,
+                  181 + chinStroke * 3.8 + scratchOsc * 1.6,
+                  311 + thinkTap * 3.4,
+                  -24 + chinStroke * 3.8 + scratchOsc * 2.0,
+                  chinStroke * 4.2 + scratchOsc * 2.5,
+                  1.22,
+                  true
+                );
+                // Exaggerated contemplative face expression (deep tilt + furrowed asymmetric brows + sideways thinking pout!)
+                faceCoopTarget.headYaw = (14.5 + chinStroke * 1.8) * coopEnv;
+                faceCoopTarget.headTilt = -9.6 * coopEnv;
+                faceCoopTarget.headPitch = (7.6 + scratchOsc * 0.8) * coopEnv;
                 faceCoopTarget.gazeX = 3.4 * coopEnv;
                 faceCoopTarget.gazeY = -3.1 * coopEnv;
-                faceCoopTarget.leftBrowY = 3.2 * coopEnv;
-                faceCoopTarget.leftBrowTilt = 6.2 * coopEnv;
-                faceCoopTarget.rightBrowY = -6.0 * coopEnv;
-                faceCoopTarget.rightBrowTilt = -4.5 * coopEnv;
-                faceCoopTarget.mouthQuirkX = -3.4 * coopEnv * talkMouthAtten;
+                faceCoopTarget.leftBrowY = 3.4 * coopEnv;
+                faceCoopTarget.leftBrowTilt = 6.6 * coopEnv;
+                faceCoopTarget.rightBrowY = -5.8 * coopEnv;
+                faceCoopTarget.rightBrowTilt = -4.6 * coopEnv;
+                faceCoopTarget.mouthQuirkX = -3.6 * coopEnv * talkMouthAtten;
                 faceCoopTarget.mouthQuirkY = -0.6 * coopEnv * talkMouthAtten;
-                faceCoopTarget.poutAmount = 0.54 * coopEnv * talkMouthAtten;
-                faceCoopTarget.lipPress = 0.24 * coopEnv * talkMouthAtten;
-                faceCoopTarget.leftLowerSquint = 0.30 * coopEnv;
+                faceCoopTarget.poutAmount = 0.56 * coopEnv * talkMouthAtten;
+                faceCoopTarget.lipPress = 0.26 * coopEnv * talkMouthAtten;
+                faceCoopTarget.leftLowerSquint = 0.32 * coopEnv;
                 break;
               }
 
@@ -5939,7 +6023,7 @@ const Face: React.FC<FaceProps> = ({
                   ring: { curl: 0.24 + breathFlex * 0.06, spread: 4, tipBendX: 0 },
                   pinky: { curl: 0.32 + breathFlex * 0.06, spread: 8, tipBendX: 0 },
                   thumb: { angle: -48, curl: 0.16, oppose: 0.08 },
-                  backView: 0.58,
+                  backView: 0.72,
                 };
                 applyToSide(
                   'right',
@@ -6049,14 +6133,14 @@ const Face: React.FC<FaceProps> = ({
                   Math.sin(clamp((holdElapsed - 1150) / 230, 0, 1) * Math.PI) * 5.2;
 
                 const fingers: HandArticulation = {
-                  index: { curl: lerp(0.88, 0.04, oneUp), spread: lerp(-2, -9, twoUp), tipBendX: 0 },
-                  middle: { curl: lerp(0.94, 0.04, twoUp), spread: lerp(0, 1, threeUp), tipBendX: 0 },
-                  ring: { curl: lerp(0.95, 0.06, threeUp), spread: lerp(2, 9, threeUp), tipBendX: 0 },
-                  pinky: { curl: 0.96, spread: 7, tipBendX: 0 },
+                  index: { curl: lerp(0.88, 0.04, oneUp), spread: lerp(-2, -10, twoUp), tipBendX: 0 },
+                  middle: { curl: lerp(0.94, 0.04, twoUp), spread: lerp(0, 7, twoUp), tipBendX: 0 },
+                  ring: { curl: lerp(0.95, 0.06, threeUp), spread: lerp(0, 9, threeUp), tipBendX: 0 },
+                  pinky: { curl: 0.96, spread: 0, tipBendX: 0 },
                   thumb: {
-                    angle: lerp(-22, -32, threeUp),
-                    curl: lerp(0.50, 0.38, threeUp),
-                    oppose: lerp(0.88, 0.64, threeUp),
+                    angle: lerp(-15, -30, threeUp),
+                    curl: lerp(0.54, 0.38, threeUp),
+                    oppose: lerp(0.82, 0.62, threeUp),
                   },
                   backView: 0,
                 };
@@ -6127,9 +6211,9 @@ const Face: React.FC<FaceProps> = ({
                 const makeQuoteHand = (offset: number): HandArticulation => ({
                   index: { curl: 0.07 + quoteBend * 0.52, spread: -7 - quoteBend * 2, tipBendX: 0 },
                   middle: { curl: 0.06 + clamp(quoteBend + offset, 0, 1) * 0.54, spread: 4 + quoteBend * 2, tipBendX: 0 },
-                  ring: { curl: 0.94, spread: 4, tipBendX: 0 },
-                  pinky: { curl: 0.96, spread: 8, tipBendX: 0 },
-                  thumb: { angle: -22, curl: 0.48, oppose: 0.88 },
+                  ring: { curl: 0.95, spread: 0, tipBendX: 0 },
+                  pinky: { curl: 0.97, spread: 0, tipBendX: 0 },
+                  thumb: { angle: -15, curl: 0.52, oppose: 0.82 },
                   backView: 0,
                 });
 
@@ -6166,10 +6250,10 @@ const Face: React.FC<FaceProps> = ({
                 const nod = 0.5 + 0.5 * Math.sin(elapsed * 0.0115);
                 const fingers: HandArticulation = {
                   index: { curl: 0.03 + nod * 0.09, spread: -3, tipBendX: 0 },
-                  middle: { curl: 0.94, spread: 1, tipBendX: 0 },
-                  ring: { curl: 0.96, spread: 5, tipBendX: 0 },
-                  pinky: { curl: 0.97, spread: 9, tipBendX: 0 },
-                  thumb: { angle: -22, curl: 0.48, oppose: 0.90 },
+                  middle: { curl: 0.94, spread: 0, tipBendX: 0 },
+                  ring: { curl: 0.96, spread: 0, tipBendX: 0 },
+                  pinky: { curl: 0.97, spread: 0, tipBendX: 0 },
+                  thumb: { angle: -16, curl: 0.52, oppose: 0.82 },
                   backView: 0,
                 };
                 applyToSide(
@@ -6334,47 +6418,49 @@ const Face: React.FC<FaceProps> = ({
               }
 
               case 'open_explain': {
-                // Warm open explanatory palm with natural organic finger breathing
+                // Warm open explanatory palm with natural organic finger breathing & subtle wrist turn
                 const w = elapsed * 0.0078;
+                const turn = Math.sin(elapsed * 0.0048);
                 const stressFlex = speechStress * 0.14;
                 const fingers: HandArticulation = {
                   index: { curl: clamp(0.11 - stressFlex + Math.sin(w) * 0.08, 0.02, 0.45), spread: -7, tipBendX: 0 },
                   middle: { curl: clamp(0.09 - stressFlex + Math.sin(w - 0.5) * 0.08, 0.02, 0.45), spread: -1, tipBendX: 0 },
                   ring: { curl: clamp(0.15 - stressFlex * 0.8 + Math.sin(w - 1.0) * 0.09, 0.04, 0.55), spread: 5, tipBendX: 0 },
                   pinky: { curl: clamp(0.22 - stressFlex * 0.7 + Math.sin(w - 1.5) * 0.10, 0.06, 0.65), spread: 12, tipBendX: 0 },
-                  thumb: { angle: -44 - speechStress * 5, curl: 0.14, oppose: 0.12 },
-                  backView: 0,
+                  thumb: { angle: -44 - speechStress * 5 + turn * 4, curl: 0.14, oppose: 0.12 + Math.max(0, turn) * 0.06 },
+                  backView: clamp(0.08 + turn * 0.10, 0, 0.22),
                 };
                 applyToSide(
                   s,
                   fingers,
                   isRight ? 236 : 64,
                   372,
-                  isRight ? -14 : 14,
-                  Math.sin(w) * 5.2 + speechStress * 6.8,
+                  (isRight ? -14 : 14) + turn * 7.5,
+                  Math.sin(w) * 5.2 + turn * 6.5 + speechStress * 6.8,
                   1.12
                 );
                 break;
               }
 
               case 'calm_palm': {
-                // Reassuring steady palm with gently splayed fingers and slow calming downward cadence
+                // Reassuring steady palm with gently splayed fingers, calming cadence & subtle wrist turn
                 const calmPulse = 0.5 + 0.5 * Math.sin(elapsed * 0.0052);
+                const calmTurn = Math.sin(elapsed * 0.0038);
                 const fingers: HandArticulation = {
                   index: { curl: 0.06 + calmPulse * 0.10, spread: -10, tipBendX: 0 },
                   middle: { curl: 0.05 + calmPulse * 0.09, spread: -2, tipBendX: 0 },
                   ring: { curl: 0.07 + calmPulse * 0.11, spread: 6, tipBendX: 0 },
                   pinky: { curl: 0.10 + calmPulse * 0.13, spread: 14, tipBendX: 0 },
-                  thumb: { angle: -50, curl: 0.10, oppose: 0.08 },
-                  backView: 0,
+                  thumb: { angle: -50 + calmTurn * 4, curl: 0.10, oppose: 0.08 },
+                  backView: clamp(0.06 + calmTurn * 0.08, 0, 0.18),
                 };
                 applyToSide(
                   s,
                   fingers,
                   isRight ? 232 : 68,
                   374 + calmPulse * 6.5,
-                  isRight ? -12 : 12,
-                  Math.sin(elapsed * 0.0052) * 3.8,
+                  (isRight ? -12 : 12) + calmTurn * 6.5,
+                  Math.sin(elapsed * 0.0052) * 3.8 + calmTurn * 5.5,
                   1.12
                 );
                 break;
@@ -6487,21 +6573,22 @@ const Face: React.FC<FaceProps> = ({
               case 'female_graceful_present': {
                 // Refined feminine open presentation palm with gracefully tapered fingers & gentle outward sweep
                 const sway = Math.sin(elapsed * 0.0064);
+                const turn = Math.sin(elapsed * 0.0046);
                 const fingers: HandArticulation = {
                   index: { curl: 0.08 + sway * 0.03, spread: -9, tipBendX: 0 },
                   middle: { curl: 0.06 + sway * 0.03, spread: -1, tipBendX: 0 },
                   ring: { curl: 0.14 + sway * 0.04, spread: 7, tipBendX: 0 },
                   pinky: { curl: 0.20 + sway * 0.05, spread: 14, tipBendX: 0 },
-                  thumb: { angle: -48, curl: 0.14, oppose: 0.10 },
-                  backView: 0,
+                  thumb: { angle: -48 + turn * 4, curl: 0.14, oppose: 0.10 },
+                  backView: clamp(0.08 + turn * 0.10, 0, 0.22),
                 };
                 applyToSide(
                   s,
                   fingers,
                   isRight ? 236 + sway * 5 : 64 - sway * 5,
                   366 - sway * 4.5,
-                  isRight ? -28 + sway * 7 : 28 - sway * 7,
-                  sway * 7.5,
+                  isRight ? -28 + sway * 7 + turn * 5 : 28 - sway * 7 - turn * 5,
+                  sway * 7.5 + turn * 5.2,
                   1.10
                 );
                 faceCoopTarget.headTilt = (isRight ? 5.2 : -5.2) * coopEnv;
@@ -6570,16 +6657,17 @@ const Face: React.FC<FaceProps> = ({
                 // Wide charismatic TV presenter double-hand sweep opening outward on vocal peaks
                 const sweep = Math.sin(elapsed * 0.0052) * 14 + speechStress * 12;
                 const lift = Math.cos(elapsed * 0.0064) * 8 + speechStress * 10;
+                const wristTwist = Math.sin(elapsed * 0.0052);
                 const makeSweepHand = (phaseOffset: number): HandArticulation => ({
                   index: { curl: clamp(0.08 + Math.sin(elapsed * 0.008 + phaseOffset) * 0.06, 0.02, 0.35), spread: -9, tipBendX: 0 },
                   middle: { curl: clamp(0.06 + Math.sin(elapsed * 0.008 + phaseOffset - 0.3) * 0.06, 0.02, 0.35), spread: -1, tipBendX: 0 },
                   ring: { curl: clamp(0.11 + Math.sin(elapsed * 0.008 + phaseOffset - 0.6) * 0.07, 0.03, 0.42), spread: 7, tipBendX: 0 },
                   pinky: { curl: clamp(0.16 + Math.sin(elapsed * 0.008 + phaseOffset - 0.9) * 0.08, 0.04, 0.48), spread: 15, tipBendX: 0 },
-                  thumb: { angle: -48, curl: 0.12, oppose: 0.10 },
-                  backView: 0,
+                  thumb: { angle: -48 + wristTwist * 4, curl: 0.12, oppose: 0.10 },
+                  backView: clamp(0.08 + wristTwist * 0.09, 0, 0.20),
                 });
-                applyToSide('left', makeSweepHand(0), 50 - sweep * 0.85, 360 - lift * 0.7, 22 - sweep * 0.45, Math.sin(elapsed * 0.0075) * 6.5, 1.14);
-                applyToSide('right', makeSweepHand(0.8), 250 + sweep * 0.85, 360 - lift * 0.7, -22 + sweep * 0.45, -Math.sin(elapsed * 0.0075 + 0.5) * 6.5, 1.14);
+                applyToSide('left', makeSweepHand(0), 50 - sweep * 0.85, 360 - lift * 0.7, 22 - sweep * 0.45 + wristTwist * 5, Math.sin(elapsed * 0.0075) * 6.5 + wristTwist * 5.0, 1.14);
+                applyToSide('right', makeSweepHand(0.8), 250 + sweep * 0.85, 360 - lift * 0.7, -22 + sweep * 0.45 - wristTwist * 5, -Math.sin(elapsed * 0.0075 + 0.5) * 6.5 - wristTwist * 5.0, 1.14);
                 faceCoopTarget.headPitch = -2.2 * coopEnv;
                 faceCoopTarget.leftBrowY = -2.0 * coopEnv;
                 faceCoopTarget.rightBrowY = -2.0 * coopEnv;
@@ -6733,17 +6821,18 @@ const Face: React.FC<FaceProps> = ({
               }
 
               case 'stop_wait_palm': {
-                // Emphatic "calma lá / espera aí!" raised flat open palm forward to interrupt a point
+                // Emphatic "calma lá / espera aí!" raised flat open palm forward with subtle wrist twist
                 const pulse = Math.sin(elapsed * 0.010) * 5.2;
+                const turn = Math.sin(elapsed * 0.0055);
                 const stopHand: HandArticulation = {
                   index: { curl: 0.04, spread: -9, tipBendX: 0 },
                   middle: { curl: 0.04, spread: -1, tipBendX: 0 },
                   ring: { curl: 0.06, spread: 7, tipBendX: 0 },
                   pinky: { curl: 0.10, spread: 14, tipBendX: 0 },
-                  thumb: { angle: -50, curl: 0.10, oppose: 0.06 },
-                  backView: 0,
+                  thumb: { angle: -50 + turn * 4, curl: 0.10, oppose: 0.06 },
+                  backView: clamp(0.06 + turn * 0.09, 0, 0.20),
                 };
-                applyToSide(s, stopHand, isRight ? 236 + pulse * 0.4 : 64 - pulse * 0.4, 332 - Math.abs(pulse) * 0.6, isRight ? -10 : 10, pulse * 1.1, 1.18);
+                applyToSide(s, stopHand, isRight ? 236 + pulse * 0.4 : 64 - pulse * 0.4, 332 - Math.abs(pulse) * 0.6, (isRight ? -10 : 10) + turn * 6.5, pulse * 1.1 + turn * 5.2, 1.18);
                 faceCoopTarget.leftBrowY = -4.2 * coopEnv;
                 faceCoopTarget.rightBrowY = -4.2 * coopEnv;
                 faceCoopTarget.headPitch = 2.6 * coopEnv;
@@ -7021,10 +7110,13 @@ const Face: React.FC<FaceProps> = ({
             ? Math.max(belowNavelT, 0.35)
             : belowNavelT
           : 0;
-        const naturalDownRot = side === 'left' ? 168 : -168;
+        // Hang slightly OUTWARD (never inward toward the belly) so rising/lowering dorsal hands never sweep fingers across the torso
+        const naturalDownRot = side === 'left' ? -170 : 170;
         const effTargetRot = isLoweringToRest
           ? lerpAngleDeg(tgt.rotate, naturalDownRot, Math.max(0.55, belowNavelT))
-          : tgt.rotate;
+          : belowNavelT > 0.25 && cur.y > navelWorldY - 12
+            ? lerpAngleDeg(tgt.rotate, naturalDownRot, belowNavelT * 0.45)
+            : tgt.rotate;
 
         if (isIdleAtRest) {
           // Stay locked to live resting wrist in natural downward dorsal orientation so starting any gesture launches cleanly
@@ -7043,7 +7135,17 @@ const Face: React.FC<FaceProps> = ({
           cur.y = ny;
           vel.x = nvx;
           vel.y = nvy;
-          cur.rotate = lerpAngleDeg(cur.rotate, effTargetRot, hk);
+          // Interpolate hand rotation strictly along the natural outward side when rising/lowering so fingers never point inward across the chest
+          let rotDiff = effTargetRot - cur.rotate;
+          while (rotDiff > 180) rotDiff -= 360;
+          while (rotDiff < -180) rotDiff += 360;
+          if (Math.abs(rotDiff) > 80) {
+            if (side === 'left' && rotDiff > 0) rotDiff -= 360;
+            if (side === 'right' && rotDiff < 0) rotDiff += 360;
+          }
+          cur.rotate += rotDiff * hk;
+          while (cur.rotate > 180) cur.rotate -= 360;
+          while (cur.rotate < -180) cur.rotate += 360;
           cur.scale = lerp(cur.scale, tgt.scale, hk);
           let nextOpacity = tgt.opacity > 0.02 ? 1 : cur.opacity;
           // Keep active hand 100% solid while traveling back to restAnchor (waist/hip/thigh/relaxed), then hand off cleanly with ZERO ghost frame!
@@ -7201,6 +7303,7 @@ const Face: React.FC<FaceProps> = ({
             shoulderShiftX: sa.shoulderShiftX,
             shoulderTilt: sa.shoulderTilt,
             torsoYaw: sa.torsoYaw,
+            bodyHeadYaw: sp.headYawCurrent,
           };
         }
 
@@ -7227,6 +7330,7 @@ const Face: React.FC<FaceProps> = ({
           shoulderShiftX: lastBodyScalars.shoulderShiftX,
           shoulderTilt: lastBodyScalars.shoulderTilt,
           torsoYaw: lastBodyScalars.torsoYaw,
+          bodyHeadYaw: lastBodyScalars.bodyHeadYaw,
           breathState: lastBreathRef,
           restPoseBlend: lastRestPoseRef,
           legPoseState: lastLegPoseRef,
@@ -10659,6 +10763,7 @@ const Face: React.FC<FaceProps> = ({
           chairStyle={config.chairStyle ?? 'studio'}
           layer="back"
           torsoYaw={torsoYaw}
+          headYaw={bodyHeadYaw}
           isMale={isMale}
           isNewsDeskAccent={
             config.sceneMode === 'talk-show'
@@ -12799,14 +12904,72 @@ const Face: React.FC<FaceProps> = ({
                   opacity={profileHairT.toFixed(3)}
                   transform={`translate(${profileHairShiftX.toFixed(2)} 0) rotate(${(frontHairAngle * 0.45).toFixed(2)} 150 96)`}
                 >
+                  {profileHair.fadeLayer && profileHair.fadeGradCoords && (
+                    <defs>
+                      <linearGradient
+                        id={`${uid}-hairProfileFadeGrad`}
+                        gradientUnits="userSpaceOnUse"
+                        x1={profileHair.fadeGradCoords[0].toFixed(1)}
+                        y1={profileHair.fadeGradCoords[1].toFixed(1)}
+                        x2={profileHair.fadeGradCoords[2].toFixed(1)}
+                        y2={profileHair.fadeGradCoords[3].toFixed(1)}
+                      >
+                        <stop offset="0%" stopColor={config.hairColor} stopOpacity={(profileHair.fadePeakOpacity ?? 0.92).toFixed(2)} />
+                        <stop offset="28%" stopColor={config.hairColor} stopOpacity="0.68" />
+                        <stop offset="56%" stopColor={config.hairColor} stopOpacity="0.38" />
+                        <stop offset="80%" stopColor={config.hairColor} stopOpacity="0.14" />
+                        <stop offset="100%" stopColor={config.hairColor} stopOpacity="0" />
+                      </linearGradient>
+                    </defs>
+                  )}
                   {profileHair.fadeLayer && (
                     <g opacity={profileHair.fadeOpacity.toFixed(2)}>
-                      <path d={profileHair.fadeLayer} fill={config.hairColor} />
-                      <path d={profileHair.fadeLayer} fill={`url(#${uid}-hairBackSheen)`} />
+                      <path
+                        d={profileHair.fadeLayer}
+                        fill={profileHair.fadeGradCoords ? `url(#${uid}-hairProfileFadeGrad)` : config.hairColor}
+                      />
+                      {profileHair.fadeTexture && (
+                        <path
+                          d={profileHair.fadeTexture}
+                          stroke={config.hairColor}
+                          strokeWidth="1.2"
+                          strokeDasharray="1.8 2.4"
+                          strokeLinecap="round"
+                          opacity="0.28"
+                          fill="none"
+                        />
+                      )}
+                      {profileHair.fadeClipLine && (
+                        <path
+                          d={profileHair.fadeClipLine}
+                          stroke="rgba(16, 10, 6, 0.24)"
+                          strokeWidth="1.3"
+                          strokeLinecap="round"
+                          fill="none"
+                        />
+                      )}
                     </g>
                   )}
                   <path d={profileHair.mainCap} fill={config.hairColor} />
                   <path d={profileHair.mainCap} fill={`url(#${uid}-hairFrontSheen)`} />
+                  {profileHair.fadeWeightLine && (
+                    <>
+                      <path
+                        d={profileHair.fadeWeightLine}
+                        stroke="rgba(12, 8, 5, 0.28)"
+                        strokeWidth="2.4"
+                        strokeLinecap="round"
+                        fill="none"
+                      />
+                      <path
+                        d={profileHair.fadeWeightLine}
+                        stroke="rgba(255, 250, 240, 0.14)"
+                        strokeWidth="0.9"
+                        strokeLinecap="round"
+                        fill="none"
+                      />
+                    </>
+                  )}
                   {profileHair.shadows && (
                     <path
                       d={profileHair.shadows}
@@ -12900,6 +13063,7 @@ const Face: React.FC<FaceProps> = ({
           chairStyle={config.chairStyle ?? 'studio'}
           layer="front"
           torsoYaw={torsoYaw}
+          headYaw={bodyHeadYaw}
           isMale={isMale}
           isNewsDeskAccent={
             config.sceneMode === 'talk-show'
@@ -12940,6 +13104,7 @@ const Face: React.FC<FaceProps> = ({
         bodyPose={activeBodyPose}
         restPoseBlend={restPoseBlend}
         torsoYaw={torsoYaw}
+        headYaw={bodyHeadYaw}
         isMale={isMale}
         lightDir={lightDir}
         shadeMult={shadeMult}

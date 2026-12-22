@@ -1577,20 +1577,21 @@ const TorsoClothing: React.FC<TorsoClothingProps> = ({
   );
 
   // Key 3D-projected torso contour anchors (elliptical depth keeps neck, chest & shoulders natural up to ±80°)
-  const neckCos = Math.max(c, 0.68);
+  const neckCos = Math.max(c, 0.72);
   const headProfileT = Math.abs(sinY);
-  const headTurnDir = sinY >= 0 ? 1 : -1;
-  // Anatomical cervical alignment: on a 90° turn the neck supports the rear skull/ear axis and slants gently forward toward the clavicles,
-  // keeping a generous sculpted jawline overhang in front of the throat while staying seamlessly embedded behind the occiput/mastoid.
-  const neckTopShift = -sinY * (isMale ? 8.2 : 7.8);
-  const neckBackExt = (isMale ? 1.6 : 4.6) * headProfileT;
-  const neckFrontInset = (isMale ? -6.4 : -3.0) * headProfileT;
-  const nTopL = 150 - m.neckTopHalfW * lerp(1, neckCos, 0.18) + s * (3.5 + deepTurnT * 3.0) + neckTopShift - (headTurnDir >= 0 ? neckBackExt : neckFrontInset);
-  const nTopR = 150 + m.neckTopHalfW * lerp(1, neckCos, 0.18) + s * (3.5 + deepTurnT * 3.0) + neckTopShift + (headTurnDir >= 0 ? neckFrontInset : neckBackExt);
-  const neckBaseShift = -sinY * (isMale ? 3.2 : 2.8);
-  const nBaseL = 150 - m.neckBaseHalfW * lerp(1, neckCos, 0.35) + s * (5.0 + deepTurnT * 4.0) + neckBaseShift - (headTurnDir >= 0 ? headProfileT * 2.4 : 0);
-  const nBaseR = 150 + m.neckBaseHalfW * lerp(1, neckCos, 0.35) + s * (5.0 + deepTurnT * 4.0) + neckBaseShift + (headTurnDir < 0 ? headProfileT * 2.4 : 0);
-  const neckTopAnchorY = (isMale ? 250 : 244) - headProfileT * (isMale ? 42 : 34);
+  // Anatomical cervical alignment: anchor top neck midline directly under the mastoid/ear axis and slant smoothly forward to the collar center.
+  // Keep healthy anteroposterior thickness in side profile (especially for female neck) so the neck never pinches or hooks into a U-curve at 90°.
+  const neckTopCenterX = 150 + s * (2.5 + deepTurnT * 2.0) - sinY * (isMale ? 9.0 : 8.6);
+  const neckTopHalfW = isMale
+    ? m.neckTopHalfW * lerp(1, neckCos, 0.16)
+    : m.neckTopHalfW * lerp(1, 1.12, headProfileT);
+  const nTopL = neckTopCenterX - neckTopHalfW;
+  const nTopR = neckTopCenterX + neckTopHalfW;
+  const neckBaseCenterX = 150 + s * (4.0 + deepTurnT * 2.5) - sinY * (isMale ? 3.2 : 2.8);
+  const neckBaseHalfW = m.neckBaseHalfW * lerp(1, neckCos, isMale ? 0.28 : 0.22);
+  const nBaseL = neckBaseCenterX - neckBaseHalfW;
+  const nBaseR = neckBaseCenterX + neckBaseHalfW;
+  const neckTopAnchorY = (isMale ? 248 : 244) - headProfileT * (isMale ? 40 : 32);
 
   const torsoShoulderShiftX = s * (5.5 + deepTurnT * 4.0);
   const shL = L(m.shoulderHalfW, torsoShoulderShiftX);
@@ -1713,9 +1714,17 @@ const TorsoClothing: React.FC<TorsoClothingProps> = ({
   const skinBotY = isMale ? 404 : 418;
   const skinBotL = Math.max(apL + 3.5, ubL + 3.5);
   const skinBotR = Math.min(apR - 3.5, ubR - 3.5);
+  const neckSpanY = 296 - neckTopAnchorY;
+  const neckSidePinch = (1 - headProfileT) * (isMale ? 2.4 : 3.0);
+  const neckNapeCurveL = sinY > 0 ? headProfileT * 2.2 : 0;
+  const neckNapeCurveR = sinY < 0 ? headProfileT * 2.2 : 0;
+  const neckCtrlY1 = neckTopAnchorY + neckSpanY * 0.36;
+  const neckCtrlY2 = neckTopAnchorY + neckSpanY * 0.72;
   const upperBodySkinPath =
     `M${n(nTopL)},${n(neckTopAnchorY)} ` +
-    `C ${n(nTopL - 0.8)},270, ${n(nBaseL + 4)},286, ${n(nBaseL)},296 ` +
+    // Monotonic anatomical cervical curve: graceful concave taper front-on, clean straight-slanted column in 90° profile (zero U-hook!)
+    `C ${n(lerp(nTopL, nBaseL, 0.28) + neckSidePinch * 0.45 + neckNapeCurveL)},${n(neckCtrlY1)}, ` +
+    `${n(lerp(nTopL, nBaseL, 0.70) + neckSidePinch * 0.75 + neckNapeCurveL * 0.5)},${n(neckCtrlY2)}, ${n(nBaseL)},296 ` +
     // Graceful concave trapezius line sloping smoothly behind the clavicle to the acromion
     `Q ${n(scapPeakXL)},${n(scapPeakYL)}, ${n(acromionXL)},${n(acromionYL)} ` +
     // Smooth anterior axillary curve tucking cleanly inside the shoulder joint into the left armpit
@@ -1726,7 +1735,8 @@ const TorsoClothing: React.FC<TorsoClothingProps> = ({
     `C ${n(apR + 1.5)},${n(m.armpitY - 14)}, ${n(lerp(acromionXR, apR, 0.22))},${n(shDropYR + 10)}, ${n(acromionXR)},${n(acromionYR)} ` +
     // Graceful concave right trapezius slope
     `Q ${n(scapPeakXR)},${n(scapPeakYR)}, ${n(nBaseR)},296 ` +
-    `C ${n(nBaseR - 4)},286, ${n(nTopR + 0.8)},270, ${n(nTopR)},${n(neckTopAnchorY)} Z`;
+    `C ${n(lerp(nTopR, nBaseR, 0.70) - neckSidePinch * 0.75 - neckNapeCurveR * 0.5)},${n(neckCtrlY2)}, ` +
+    `${n(lerp(nTopR, nBaseR, 0.28) - neckSidePinch * 0.45 - neckNapeCurveR)},${n(neckCtrlY1)}, ${n(nTopR)},${n(neckTopAnchorY)} Z`;
 
   // Collar base X/Y anchors locked directly onto the actual neck base edges (nBaseL/nBaseR) with tailored outward overlap
   // so collars wrap tightly around the neck at all torso (±80°) and head (±90°) angles with ZERO open gaps!
@@ -2744,191 +2754,181 @@ const TorsoClothing: React.FC<TorsoClothingProps> = ({
               </g>
             )}
 
-            {/* Anatomically sculpted side-profile cupped hand pointing downward ("de lado em concha apontada para baixo") with thumb forward ("dedão para frente"), turning smoothly in dorso from navel height before resting on the outer thigh */}
+            {/* Anatomically sculpted front-facing DORSAL hand ("dorso da mão") resting palm-down across the top of the thigh */}
             {activeRestHand === 'thigh' && (() => {
-              // Smooth progressive wrist rotation & dorsal pronation starting from navel height ("altura do umbigo") BEFORE landing on the outer thigh
               const thighEase = smoothStep01((wThigh - 0.36) / 0.64);
               const navelDescentT = smoothStep01((arm.wy - (navelY - 8)) / 62);
-              const preLandDorsalSweep = Math.sin(clamp(navelDescentT, 0, 1) * Math.PI) * (1 - thighEase * 0.75);
-              const relaxBaseScale = isMale ? 1.32 : 1.08;
-              const thighBaseScale = isMale ? 1.30 : 1.06;
+              const relaxBaseScale = isMale ? 1.28 : 1.06;
+              const thighBaseScale = isMale ? 1.26 : 1.04;
               const hs = lerp(relaxBaseScale, thighBaseScale, thighEase) * depthScale;
               const mirrorX = isLeft ? 1 : -1;
-              const incomingAngle = clamp(restForearmDownDeg * 0.72, -24, 24);
-              const targetThighTilt = isLeft ? -4.0 : 4.0;
-              // Gentle dorsal wrist turn as the hand descends past navel height before settling on the outer thigh
-              const dorsalTurnBoost = (isLeft ? 5.5 : -5.5) * preLandDorsalSweep;
-              const handTilt = lerp(incomingAngle, targetThighTilt, thighEase) + dorsalTurnBoost;
-              const handOffsetX = lerp(0, isLeft ? -2.2 : 2.2, thighEase);
-              // Slight horizontal foreshortening during the mid-air dorsal turn before settling into full side-cup profile
-              const dorsalScaleX = hs * mirrorX * (1 - 0.08 * preLandDorsalSweep);
+              const incomingAngle = clamp(restForearmDownDeg * 0.68, -22, 22);
+              const targetThighTilt = isLeft ? -8.5 : 8.5;
+              const handTilt = lerp(incomingAngle, targetThighTilt, thighEase);
+              const handOffsetX = lerp(0, isLeft ? 2.4 : -2.4, thighEase);
+              const dorsalScaleX = hs * mirrorX;
               const creaseCol = `rgba(64, 26, 15, ${clamp(0.32 * shadeMult, 0.16, 0.44).toFixed(3)})`;
               const softCrease = `rgba(74, 32, 20, ${clamp(0.22 * shadeMult, 0.12, 0.32).toFixed(3)})`;
-              const cupHollowShade = `rgba(46, 18, 10, ${clamp(0.24 * shadeMult, 0.14, 0.34).toFixed(3)})`;
-              const nailFill = 'rgba(255, 246, 240, 0.48)';
+              const valleyCol = `rgba(68, 28, 16, ${clamp(0.18 * shadeMult, 0.10, 0.28).toFixed(3)})`;
+              const nailFill = 'rgba(255, 246, 240, 0.50)';
               const nailRim = 'rgba(88, 40, 28, 0.24)';
-              const ridgeHl = 'rgba(255, 250, 244, 0.26)';
+              const ridgeHl = 'rgba(255, 250, 244, 0.28)';
 
-              // In local coords (left hand mirrorX = +1):
-              //   -X = outer dorsal edge of the side-profile cupped hand
-              //   +X = front/anterior side (cupped hollow & forward-pointing thumb "dedão para frente")
-              //   +Y = downward along the outer thigh contour
+              // In local coords (left hand mirrorX = +1, palm-down facing viewer as full DORSO DA MÃO):
+              //   -X = outer ulnar/pinky edge
+              //   +X = inner medial radial/thumb edge (pointing inward across top of thigh)
+              //   +Y = downward/forward over the front contour of the thigh
 
-              // Sleek side-profile cupped palm ("de lado em concha"):
-              // Narrower anatomical side thickness with convex outer dorsal curve (-X) & concave inner cup (+X) hugging the outer thigh
-              const sideCupPalm =
-                'M -5.4,-4.2 ' +
-                'C -7.8,2.6, -8.4,11.2, -7.2,19.4 ' +
-                'C -6.2,23.6, -2.6,25.2, 1.4,24.6 ' +
-                'C 4.4,24.0, 5.6,19.8, 5.2,13.8 ' +
-                'C 4.8,7.6, 5.2,1.8, 4.8,-4.2 Z';
+              // Broad sculpted metacarpal dorsum resting flat & softly arched on top of the thigh
+              const dorsalThighPalm =
+                'M -8.6,-3.8 ' +
+                'C -10.8,2.2, -11.4,10.2, -10.0,17.4 ' +
+                'C -8.6,20.8, -3.6,22.2, 1.8,21.8 ' +
+                'C 6.8,21.4, 9.6,19.4, 10.2,15.6 ' +
+                'C 10.8,9.8, 9.8,2.6, 8.2,-3.8 Z';
 
-              // Rear/back cupped fingers tucked cleanly behind the lead index finger in side-profile C-curve pointing downward
-              const cupPinky =
-                'M -7.0,17.2 ' +
-                'C -8.4,22.8, -7.8,29.2, -4.8,33.8 ' +
-                'C -3.4,35.8, -1.2,35.0, -1.2,32.4 ' +
-                'C -1.4,28.4, -2.4,23.4, -3.4,18.4 Z';
-              const cupRing =
-                'M -5.4,19.0 ' +
-                'C -6.6,26.2, -5.2,34.4, -1.4,39.8 ' +
-                'C 0.2,41.8, 2.4,41.0, 2.4,38.2 ' +
-                'C 2.4,34.0, 0.8,27.2, -1.2,20.2 Z';
-              const cupMiddle =
-                'M -3.2,20.2 ' +
-                'C -4.0,28.2, -2.0,37.4, 2.2,43.4 ' +
-                'C 3.8,45.6, 6.2,44.6, 6.0,41.6 ' +
-                'C 5.8,36.6, 3.6,29.0, 1.2,21.0 Z';
+              // 4 distinct proportional dorsal fingers draping softly forward/downward over the thigh
+              const dorsalPinky =
+                'M -9.8,15.6 ' +
+                'C -10.8,21.0, -10.6,26.8, -8.8,31.2 ' +
+                'C -7.8,33.2, -5.6,33.0, -5.0,30.6 ' +
+                'C -4.6,26.6, -5.2,21.6, -5.6,16.8 Z';
+              const dorsalRing =
+                'M -5.8,17.4 ' +
+                'C -6.4,24.2, -6.0,31.8, -4.0,37.0 ' +
+                'C -3.0,39.2, -0.4,39.0, 0.2,36.2 ' +
+                'C 0.6,31.4, -0.2,24.6, -1.0,18.2 Z';
+              const dorsalMiddle =
+                'M -1.0,18.2 ' +
+                'C -1.2,25.8, -0.6,34.4, 1.6,39.8 ' +
+                'C 2.8,42.0, 5.4,41.6, 5.8,38.8 ' +
+                'C 6.0,33.6, 5.0,25.8, 4.0,18.4 Z';
+              const dorsalIndex =
+                'M 4.0,17.4 ' +
+                'C 4.2,24.6, 5.2,31.8, 7.2,36.8 ' +
+                'C 8.2,38.8, 10.6,38.0, 10.8,35.4 ' +
+                'C 10.8,30.6, 9.6,23.8, 8.6,16.8 Z';
 
-              // Lead front Index finger defining the primary side-profile downward cupped curve ("em concha")
-              const cupIndex =
-                'M -1.2,19.4 ' +
-                'C -2.0,27.6, 0.2,35.8, 3.6,40.8 ' +
-                'C 5.2,43.0, 7.6,41.6, 6.8,38.6 ' +
-                'C 5.6,34.2, 4.2,27.4, 3.4,19.4 Z';
+              // Thumb naturally tucked inward along/behind the medial radial edge (palm-down dorsal view)
+              const tuckedThumb =
+                'M 7.8,0.8 ' +
+                'C 11.4,4.2, 13.8,9.4, 14.0,15.2 ' +
+                'C 14.0,18.8, 12.6,21.6, 10.6,21.4 ' +
+                'C 9.4,21.2, 9.0,18.2, 9.2,14.8 ' +
+                'C 9.2,10.6, 8.2,6.4, 6.8,3.2 Z';
 
-              // Prominent forward-facing Thumb ("dedão para frente") seated directly in front (foreground) of the side-profile cup
-              const frontThumb =
-                'M 0.4,-1.4 ' +
-                'C 4.4,1.6, 7.8,6.8, 8.8,13.4 ' +
-                'C 9.4,18.2, 9.0,23.4, 7.2,26.8 ' +
-                'C 6.0,29.0, 3.2,28.6, 2.4,25.8 ' +
-                'C 1.6,22.4, 2.4,18.0, 1.4,13.4 ' +
-                'C 0.4,8.8, -1.2,4.8, -1.0,1.2 Z';
-
-              const shadowShiftX = clamp(-worldLight.x * 2.2 * mirrorX, -2.6, 2.6);
-              const shadowShiftY = clamp(-worldLight.y * 1.6 + 2.2, 1.0, 3.6);
+              const shadowShiftX = clamp(-worldLight.x * 1.8 * mirrorX, -2.2, 2.2);
+              const shadowShiftY = clamp(-worldLight.y * 1.4 + 2.6, 1.4, 4.0);
 
               return (
                 <g>
-                  {/* Seamless wrist joint cap preventing any step/pinch while the wrist rotates gently onto the thigh */}
-                  <circle cx={arm.wx.toFixed(2)} cy={arm.wy.toFixed(2)} r={(lowerR1 * 1.02).toFixed(2)} fill={skinColor} />
-                  <circle cx={arm.wx.toFixed(2)} cy={arm.wy.toFixed(2)} r={(lowerR1 * 1.02).toFixed(2)} fill={`url(#${armGradId})`} opacity="0.72" />
+                  {/* Seamless wrist joint cap preventing any step/pinch while transitioning onto the thigh */}
+                  <circle cx={arm.wx.toFixed(2)} cy={arm.wy.toFixed(2)} r={(lowerR1 * 1.03).toFixed(2)} fill={skinColor} />
+                  <circle cx={arm.wx.toFixed(2)} cy={arm.wy.toFixed(2)} r={(lowerR1 * 1.03).toFixed(2)} fill={`url(#${armGradId})`} opacity="0.72" />
                   <g
-                    transform={`translate(${(arm.wx + handOffsetX).toFixed(1)} ${(arm.wy + 1.2).toFixed(1)}) rotate(${handTilt.toFixed(2)}) scale(${dorsalScaleX.toFixed(3)} ${hs.toFixed(3)})`}
+                    transform={`translate(${(arm.wx + handOffsetX).toFixed(1)} ${(arm.wy + 1.0).toFixed(1)}) rotate(${handTilt.toFixed(2)}) scale(${dorsalScaleX.toFixed(3)} ${hs.toFixed(3)})`}
                   >
-                    {/* Soft contact shadow resting directly along the outer thigh */}
-                    <g transform={`translate(${shadowShiftX.toFixed(1)}, ${shadowShiftY.toFixed(1)})`} opacity={(0.22 + effBodyShadow * 0.16).toFixed(3)}>
-                      <path d={sideCupPalm} fill="#140704" />
-                      <path d={cupPinky} fill="#140704" />
-                      <path d={cupRing} fill="#140704" />
-                      <path d={cupMiddle} fill="#140704" />
-                      <path d={cupIndex} fill="#140704" />
-                      <path d={frontThumb} fill="#140704" />
+                    {/* Soft contact shadow resting directly underneath the palm-down dorsal hand on the thigh */}
+                    <g transform={`translate(${shadowShiftX.toFixed(1)}, ${shadowShiftY.toFixed(1)})`} opacity={(0.24 + effBodyShadow * 0.16).toFixed(3)}>
+                      <path d={tuckedThumb} fill="#140704" />
+                      <path d={dorsalThighPalm} fill="#140704" />
+                      <path d={dorsalPinky} fill="#140704" />
+                      <path d={dorsalRing} fill="#140704" />
+                      <path d={dorsalMiddle} fill="#140704" />
+                      <path d={dorsalIndex} fill="#140704" />
                     </g>
 
-                    {/* Back cupped fingers layered in side-profile depth (pinky -> ring -> middle) */}
-                    {[cupPinky, cupRing, cupMiddle].map((fp, idx) => (
-                      <g key={`thigh-cup-f-${idx}`}>
+                    {/* Medial thumb naturally tucked beside/slightly behind the radial edge of the dorsal hand */}
+                    <path d={tuckedThumb} fill={skinColor} stroke={armOutline} strokeWidth="0.62" strokeLinejoin="round" />
+                    <path d={tuckedThumb} fill={`url(#${armGradId})`} opacity="0.78" />
+                    <path d="M 9.6,13.6 Q 11.6,13.0 13.4,13.8" stroke={softCrease} strokeWidth="0.64" strokeLinecap="round" fill="none" />
+
+                    {/* 4 distinct proportional dorsal fingers draping softly down over the thigh */}
+                    {[dorsalPinky, dorsalRing, dorsalMiddle, dorsalIndex].map((fp, idx) => (
+                      <g key={`thigh-dorsal-f-${idx}`}>
                         <path d={fp} fill={skinColor} stroke={armOutline} strokeWidth="0.62" strokeLinejoin="round" />
-                        <path d={fp} fill={`url(#${armGradId})`} opacity={idx === 2 ? '0.76' : '0.84'} />
+                        <path d={fp} fill={`url(#${armGradId})`} opacity={idx === 2 || idx === 3 ? '0.68' : '0.76'} />
                       </g>
                     ))}
 
-                    {/* Side-profile cupped palm & concave inner hollow shadow ("em concha") */}
-                    <path d={sideCupPalm} fill={skinColor} stroke={armOutline} strokeWidth="0.64" strokeLinejoin="round" />
-                    <path d={sideCupPalm} fill={`url(#${armGradId})`} opacity="0.74" />
-                    <path
-                      d="M 0.4,10.6 C 3.2,14.8, 4.0,19.8, 2.8,23.8 C 0.0,23.6, -2.0,20.2, -1.6,14.6 Z"
-                      fill={cupHollowShade}
+                    {/* Front-facing dorsal back-of-hand (dorso da mão) metacarpal plate */}
+                    <path d={dorsalThighPalm} fill={skinColor} stroke={armOutline} strokeWidth="0.66" strokeLinejoin="round" />
+                    <path d={dorsalThighPalm} fill={`url(#${armGradId})`} opacity="0.70" />
+
+                    {/* Warm dorsal dome highlight facing upward/forward */}
+                    <ellipse
+                      cx={(worldLight.x * mirrorX * 1.4).toFixed(1)}
+                      cy="8.6"
+                      rx="6.6"
+                      ry="8.2"
+                      fill="rgba(255, 250, 244, 0.20)"
+                      opacity={(0.76 + 0.24 * navelDescentT).toFixed(2)}
                     />
 
-                    {/* Lead front Index finger curving smoothly downward & inward along the front edge of the cup */}
-                    <path d={cupIndex} fill={skinColor} stroke={armOutline} strokeWidth="0.64" strokeLinejoin="round" />
-                    <path d={cupIndex} fill={`url(#${armGradId})`} opacity="0.68" />
+                    {/* Subtle inter-tendon valley shading & 3 extensor tendon ridge highlights */}
                     <path
-                      d="M 0.2,24.2 C 0.8,30.0, 2.4,35.2, 4.4,39.0"
-                      stroke={ridgeHl}
+                      d="M -3.4,1.8 C -3.6,7.6, -3.4,13.2, -3.0,17.2 M 1.6,1.6 C 1.8,7.4, 2.0,13.0, 2.2,17.6 M 6.0,2.4 C 6.4,7.8, 6.8,12.8, 6.8,16.6"
+                      stroke={valleyCol}
                       strokeWidth="1.05"
                       strokeLinecap="round"
                       fill="none"
                     />
                     <path
-                      d="M -0.4,30.2 Q 1.6,29.6 3.6,30.4 M -3.0,32.6 Q -1.0,32.0 0.8,32.8"
+                      d="M -5.8,2.6 C -6.4,8.0, -6.6,13.0, -6.4,17.0 M -1.0,2.2 C -1.0,7.8, -0.8,13.2, -0.6,17.8 M 3.8,2.4 C 4.2,7.8, 4.6,13.0, 5.0,17.4"
+                      stroke={ridgeHl}
+                      strokeWidth="1.15"
+                      strokeLinecap="round"
+                      fill="none"
+                    />
+
+                    {/* 4 sculpted MCP dorsal knuckle mounds across the front edge of the hand */}
+                    <ellipse cx="-7.6" cy="17.2" rx="1.65" ry="1.12" fill={ridgeHl} />
+                    <ellipse cx="-3.1" cy="18.6" rx="1.85" ry="1.22" fill={ridgeHl} />
+                    <ellipse cx="1.8" cy="19.0" rx="1.95" ry="1.28" fill={ridgeHl} />
+                    <ellipse cx="6.5" cy="18.0" rx="1.80" ry="1.18" fill={ridgeHl} />
+
+                    {/* Inter-finger web shadows separating all 4 fingers cleanly */}
+                    <path
+                      d="M -5.5,18.0 L -5.2,23.2 M -0.7,19.0 L -0.4,24.4 M 4.1,18.6 L 4.6,23.8"
+                      stroke={creaseCol}
+                      strokeWidth="0.92"
+                      strokeLinecap="round"
+                      fill="none"
+                    />
+
+                    {/* Subtle dorsal PIP & DIP joint creases across each finger */}
+                    <path
+                      d="M -10.0,24.4 L -5.6,24.2 M -5.8,28.4 L -0.6,28.2 M -0.8,29.8 L 5.0,29.6 M 4.6,27.8 L 9.8,27.4"
                       stroke={softCrease}
-                      strokeWidth="0.70"
+                      strokeWidth="0.72"
                       strokeLinecap="round"
-                      fill="none"
+                    />
+                    <path
+                      d="M -9.8,28.8 L -6.0,28.6 M -5.0,33.6 L -0.4,33.4 M 0.4,35.6 L 5.2,35.2 M 5.8,33.0 L 10.0,32.6"
+                      stroke={softCrease}
+                      strokeWidth="0.58"
+                      strokeLinecap="round"
+                      opacity="0.82"
                     />
 
-                    {/* Subtle dorsal outer-edge ridge highlight & knuckle contour */}
+                    {/* Dorsal specular highlights along the back of each finger */}
                     <path
-                      d="M -5.4,2.4 C -6.8,8.4, -6.6,14.6, -5.2,19.6"
+                      d="M -7.6,19.6 L -7.0,29.4 M -3.2,20.8 L -2.2,34.4 M 1.8,21.2 L 3.4,36.8 M 6.6,20.2 L 8.4,33.6"
                       stroke={ridgeHl}
-                      strokeWidth="1.2"
+                      strokeWidth="0.92"
                       strokeLinecap="round"
                       fill="none"
-                      opacity="0.72"
-                    />
-                    <path
-                      d="M -3.4,21.2 L -2.2,26.2 M -0.6,21.8 L 0.8,26.6"
-                      stroke={creaseCol}
-                      strokeWidth="0.82"
-                      strokeLinecap="round"
                     />
 
-                    {/* Soft contact shadow cast by the foreground thumb onto the cupped palm hollow */}
-                    <path
-                      d={frontThumb}
-                      fill="rgba(22, 8, 5, 0.22)"
-                      transform="translate(-1.3, 1.2)"
-                    />
+                    {/* Proportional oval fingernails clearly visible along the front dorsal fingertips */}
+                    <ellipse cx="-6.9" cy="31.2" rx={isMale ? '1.10' : '1.02'} ry={isMale ? '1.42' : '1.56'} transform="rotate(-10 -6.9 31.2)" fill={nailFill} stroke={nailRim} strokeWidth="0.32" opacity={isMale ? '0.62' : '0.94'} />
+                    <ellipse cx="-2.0" cy="36.8" rx={isMale ? '1.24' : '1.16'} ry={isMale ? '1.62' : '1.78'} transform="rotate(-9 -2.0 36.8)" fill={nailFill} stroke={nailRim} strokeWidth="0.34" opacity={isMale ? '0.62' : '0.94'} />
+                    <ellipse cx="3.6" cy="39.4" rx={isMale ? '1.30' : '1.22'} ry={isMale ? '1.70' : '1.86'} transform="rotate(-8 3.6 39.4)" fill={nailFill} stroke={nailRim} strokeWidth="0.34" opacity={isMale ? '0.62' : '0.94'} />
+                    <ellipse cx="8.9" cy="36.0" rx={isMale ? '1.18' : '1.10'} ry={isMale ? '1.54' : '1.70'} transform="rotate(-10 8.9 36.0)" fill={nailFill} stroke={nailRim} strokeWidth="0.32" opacity={isMale ? '0.62' : '0.94'} />
 
-                    {/* Prominent forward-facing THUMB ("dedão para frente") seated cleanly in foreground */}
-                    <path d={frontThumb} fill={skinColor} stroke={armOutline} strokeWidth="0.68" strokeLinejoin="round" />
-                    <path d={frontThumb} fill={`url(#${armGradId})`} opacity="0.62" />
-                    {/* Warm front highlight ridge along the thumb, IP crease & sculpted front thumbnail */}
-                    <path
-                      d="M 3.0,4.2 C 5.6,8.0, 7.2,13.6, 7.0,20.0"
-                      stroke={ridgeHl}
-                      strokeWidth="1.25"
-                      strokeLinecap="round"
-                      fill="none"
-                    />
-                    <path
-                      d="M 3.2,17.4 Q 5.8,16.6 8.2,17.8"
-                      stroke={creaseCol}
-                      strokeWidth="0.82"
-                      strokeLinecap="round"
-                      fill="none"
-                    />
-                    <ellipse
-                      cx="6.1"
-                      cy="25.0"
-                      rx={isMale ? '1.35' : '1.25'}
-                      ry={isMale ? '1.85' : '2.0'}
-                      transform="rotate(-12 6.1 25.0)"
-                      fill={nailFill}
-                      stroke={nailRim}
-                      strokeWidth="0.34"
-                      opacity={isMale ? '0.68' : '0.94'}
-                    />
-                    {!isMale && (
-                      <>
-                        <ellipse cx="5.2" cy="40.0" rx="1.15" ry="1.65" transform="rotate(-16 5.2 40.0)" fill={nailFill} stroke={nailRim} strokeWidth="0.32" />
-                        <ellipse cx="4.6" cy="42.8" rx="1.1" ry="1.55" transform="rotate(-14 4.6 42.8)" fill={nailFill} stroke={nailRim} strokeWidth="0.32" />
-                      </>
-                    )}
+                    {/* Subtle ulnar wrist styloid catchlight & dorsal skin fold */}
+                    <ellipse cx="-5.6" cy="-0.4" rx="2.0" ry="1.25" fill="rgba(255,250,244,0.22)" />
+                    <path d="M -7.4,-1.8 Q 0.0,0.0 7.0,-1.8" stroke={softCrease} strokeWidth="0.68" strokeLinecap="round" fill="none" />
                   </g>
                 </g>
               );
@@ -5562,39 +5562,46 @@ const TorsoClothing: React.FC<TorsoClothingProps> = ({
         <g pointerEvents="none">
           {(() => {
             const scmAlphaBase = clamp(0.16 * lerp(0.65, 1.4, faceShade), 0.06, 0.28);
-            const leftScmEmph = clamp(1 + s * 0.55 - worldLight.x * 0.15, 0.45, 1.45);
-            const rightScmEmph = clamp(1 - s * 0.55 + worldLight.x * 0.15, 0.45, 1.45);
-            const leftScmPath = `M${n(nTopL - 1.5)},264 C ${n(nBaseL + 4)},282, ${n(cxNeck - 10)},294, ${n(clavStartLX + 1)},${n(clavStartY - 3.5)}`;
-            const rightScmPath = `M${n(nTopR + 1.5)},264 C ${n(nBaseR - 4)},282, ${n(cxNeck + 10)},294, ${n(clavStartRX - 1)},${n(clavStartY - 3.5)}`;
+            const leftScmTurnVis = sinY >= 0 ? lerp(1, 1.18, headProfileT) : lerp(1, 0.16, headProfileT);
+            const rightScmTurnVis = sinY <= 0 ? lerp(1, 1.18, headProfileT) : lerp(1, 0.16, headProfileT);
+            const leftScmEmph = clamp((1 + s * 0.45 - worldLight.x * 0.15) * leftScmTurnVis, 0.12, 1.45);
+            const rightScmEmph = clamp((1 - s * 0.45 + worldLight.x * 0.15) * rightScmTurnVis, 0.12, 1.45);
+            const scmStartY = lerp(neckTopAnchorY, 296, 0.22);
+            const scmCtrlY1 = lerp(scmStartY, clavStartY - 3.5, 0.44);
+            const scmCtrlY2 = lerp(scmStartY, clavStartY - 3.5, 0.78);
+            const scmStartLX = lerp(nTopL, nBaseL, 0.22) + headProfileT * (sinY >= 0 ? 4.5 : 1.0);
+            const scmStartRX = lerp(nTopR, nBaseR, 0.22) - headProfileT * (sinY <= 0 ? 4.5 : 1.0);
+            const leftScmPath = `M${n(scmStartLX)},${n(scmStartY)} C ${n(lerp(scmStartLX, clavStartLX + 1, 0.36))},${n(scmCtrlY1)}, ${n(lerp(scmStartLX, clavStartLX + 1, 0.72))},${n(scmCtrlY2)}, ${n(clavStartLX + 1)},${n(clavStartY - 3.5)}`;
+            const rightScmPath = `M${n(scmStartRX)},${n(scmStartY)} C ${n(lerp(scmStartRX, clavStartRX - 1, 0.36))},${n(scmCtrlY1)}, ${n(lerp(scmStartRX, clavStartRX - 1, 0.72))},${n(scmCtrlY2)}, ${n(clavStartRX - 1)},${n(clavStartY - 3.5)}`;
             return (
               <>
                 <path
                   d={leftScmPath}
-                  stroke={`rgba(52, 22, 12, ${clamp(scmAlphaBase * leftScmEmph, 0.04, 0.34).toFixed(3)})`}
-                  strokeWidth={isMale ? '5.2' : '3.6'}
+                  stroke={`rgba(52, 22, 12, ${clamp(scmAlphaBase * leftScmEmph, 0.02, 0.32).toFixed(3)})`}
+                  strokeWidth={isMale ? '4.8' : '3.0'}
                   strokeLinecap="round"
                   fill="none"
                 />
                 <path
                   d={rightScmPath}
-                  stroke={`rgba(52, 22, 12, ${clamp(scmAlphaBase * rightScmEmph, 0.04, 0.34).toFixed(3)})`}
-                  strokeWidth={isMale ? '5.2' : '3.6'}
+                  stroke={`rgba(52, 22, 12, ${clamp(scmAlphaBase * rightScmEmph, 0.02, 0.32).toFixed(3)})`}
+                  strokeWidth={isMale ? '4.8' : '3.0'}
                   strokeLinecap="round"
                   fill="none"
                 />
                 {/* Crisp SCM sternal-head highlight tendon wrapping with rotation */}
                 <path
                   d={leftScmPath}
-                  stroke={`rgba(255, 248, 238, ${clamp(0.18 * leftScmEmph, 0.05, 0.28).toFixed(3)})`}
-                  strokeWidth={isMale ? '1.8' : '1.3'}
+                  stroke={`rgba(255, 248, 238, ${clamp(0.18 * leftScmEmph, 0.02, 0.26).toFixed(3)})`}
+                  strokeWidth={isMale ? '1.7' : '1.15'}
                   strokeLinecap="round"
                   fill="none"
                   transform="translate(-1.2, -0.4)"
                 />
                 <path
                   d={rightScmPath}
-                  stroke={`rgba(255, 248, 238, ${clamp(0.18 * rightScmEmph, 0.05, 0.28).toFixed(3)})`}
-                  strokeWidth={isMale ? '1.8' : '1.3'}
+                  stroke={`rgba(255, 248, 238, ${clamp(0.18 * rightScmEmph, 0.02, 0.26).toFixed(3)})`}
+                  strokeWidth={isMale ? '1.7' : '1.15'}
                   strokeLinecap="round"
                   fill="none"
                   transform="translate(1.2, -0.4)"

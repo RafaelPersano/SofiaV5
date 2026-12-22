@@ -6,6 +6,7 @@ interface StudioChairProps {
   chairStyle: ChairStyle;
   layer: 'back' | 'front';
   torsoYaw: number; // -28..+28 deg
+  headYaw?: number; // subtle chair swivel linked to face turn
   isMale: boolean;
   isNewsDeskAccent?: 'news' | 'sports' | 'talkshow';
   stationLabel?: string;
@@ -21,12 +22,14 @@ const StudioChair: React.FC<StudioChairProps> = ({
   chairStyle,
   layer,
   torsoYaw,
+  headYaw = 0,
   isMale,
   isNewsDeskAccent = 'news',
   stationLabel = 'AO VIVO',
 }) => {
-  // Rich 2.5D swivel perspective matching torsoYaw up to ±80°: floor base stays planted while backrest, seat & armrests rotate
-  const clampedChairYaw = Math.max(-80, Math.min(80, torsoYaw));
+  // Rich 2.5D swivel perspective matching torsoYaw plus a gentle swivel follow from headYaw
+  const faceSwivelOffset = Math.max(-12, Math.min(12, headYaw * 0.16));
+  const clampedChairYaw = Math.max(-80, Math.min(80, torsoYaw + faceSwivelOffset));
   const yawSign = clampedChairYaw >= 0 ? 1 : -1;
   const yawFrac = yawSign * Math.min(1, Math.pow(Math.abs(clampedChairYaw) / 72, 0.72));
   const yawAbs = Math.abs(yawFrac);

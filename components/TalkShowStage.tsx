@@ -131,22 +131,58 @@ function areClientSentencesSimilar(a: string, b: string): boolean {
   if (na === nb) return true;
   const shorter = na.length <= nb.length ? na : nb;
   const longer = na.length <= nb.length ? nb : na;
-  if (shorter.length >= 16 && longer.includes(shorter)) return true;
+  if (shorter.length >= 14 && longer.includes(shorter)) return true;
 
-  const tokensA = new Set(na.split(' ').filter((w) => w.length >= 3));
-  const tokensB = new Set(nb.split(' ').filter((w) => w.length >= 3));
+  const wordsA = na.split(' ').filter(Boolean);
+  const wordsB = nb.split(' ').filter(Boolean);
+  if (wordsA.length >= 5 && wordsB.length >= 5) {
+    const ngramsA = new Set<string>();
+    for (let i = 0; i <= wordsA.length - 4; i++) {
+      ngramsA.add(wordsA.slice(i, i + 4).join(' '));
+    }
+    for (let i = 0; i <= wordsB.length - 4; i++) {
+      if (ngramsA.has(wordsB.slice(i, i + 4).join(' '))) return true;
+    }
+  }
+
+  const stop = new Set([
+    'a', 'o', 'e', 'de', 'do', 'da', 'dos', 'das', 'em', 'no', 'na', 'nos', 'nas',
+    'um', 'uma', 'uns', 'umas', 'que', 'com', 'por', 'pra', 'para', 'se', 'mas',
+    'eu', 'voce', 'ele', 'ela', 'isso', 'essa', 'esse', 'aqui', 'ali', 'la', 'muito',
+    'mais', 'nao', 'sim', 'ser', 'ter', 'vai', 'ta', 'so', 'ja', 'ate', 'como',
+    'the', 'is', 'are', 'to', 'of', 'in', 'on', 'and', 'for', 'it', 'that', 'this', 'with', 'you', 'but', 'not',
+  ]);
+  const tokensA = new Set(wordsA.filter((w) => w.length >= 3 && !stop.has(w)));
+  const tokensB = new Set(wordsB.filter((w) => w.length >= 3 && !stop.has(w)));
   if (tokensA.size < 3 || tokensB.size < 3) return false;
   let overlap = 0;
   for (const w of tokensA) {
     if (tokensB.has(w)) overlap++;
   }
   const union = tokensA.size + tokensB.size - overlap;
-  return union > 0 && overlap / union >= 0.72;
+  const containment = overlap / Math.min(tokensA.size, tokensB.size);
+  return (union > 0 && overlap / union >= 0.56) || (Math.min(tokensA.size, tokensB.size) >= 4 && containment >= 0.78);
+}
+
+function extractClientAvoidSentences(recentTurns: TalkShowTurn[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const t of recentTurns.slice(-16)) {
+    if (t.speaker === 'user') continue;
+    for (const s of splitClientSentences(t.text)) {
+      const norm = normalizeClientSentence(s);
+      if (norm.length >= 12 && !seen.has(norm)) {
+        seen.add(norm);
+        out.push(s.slice(0, 160));
+      }
+    }
+  }
+  return out.slice(-24);
 }
 
 function deduplicateClientTurnText(candidateText: string, recentTurns: TalkShowTurn[]): string {
   const recentSentences: string[] = [];
-  for (const t of recentTurns.slice(-6)) {
+  for (const t of recentTurns.slice(-14)) {
     if (t.speaker === 'user') continue;
     for (const s of splitClientSentences(t.text)) {
       if (s.length >= 8) recentSentences.push(s);
@@ -1102,7 +1138,8 @@ const TalkShowStage: React.FC<TalkShowStageProps> = ({
           guestPersonalityNote: guestBioRef.current,
           nextSpeaker: speaker,
           voice: speakerVoice,
-          history: historySnapshot.slice(-8),
+          history: historySnapshot.slice(-14),
+          avoidSentences: extractClientAvoidSentences(historySnapshot),
           userIntervention: intervention,
           userFollowUp,
           polemicLevel: curPolemic,
@@ -1414,7 +1451,7 @@ const TalkShowStage: React.FC<TalkShowStageProps> = ({
           };
           const replacement = await fetchPreparedTurn(
             speaker,
-            [...turnsRef.current, guardTurn].slice(-8),
+            [...turnsRef.current, guardTurn].slice(-14),
             '',
             retryCtrl.signal,
             false,
@@ -1422,13 +1459,21 @@ const TalkShowStage: React.FC<TalkShowStageProps> = ({
           );
           if (!isMountedRef.current || retryCtrl.signal.aborted || turnSessionRef.current !== mySession) return;
           const cleanedRetry = deduplicateClientTurnText(replacement.turn.text, turnsRef.current);
+          const cleanedAgainstLastFour = deduplicateClientTurnText(replacement.turn.text, turnsRef.current.slice(-4));
+          const finalRetryText =
+            cleanedRetry.length >= 14
+              ? cleanedRetry
+              : cleanedAgainstLastFour.length >= 14
+                ? cleanedAgainstLastFour
+                : replacement.turn.text;
           prepared = {
             ...replacement,
             turn: {
               ...replacement.turn,
-              text: cleanedRetry.length >= 14 ? cleanedRetry : replacement.turn.text,
+              text: finalRetryText,
             },
-            audioBuffer: cleanedRetry === replacement.turn.text ? replacement.audioBuffer : null,
+            audioBuffer: finalRetryText === replacement.turn.text ? replacement.audioBuffer : null,
+            audioPromise: finalRetryText === replacement.turn.text ? replacement.audioPromise : undefined,
           };
         } else if (cleanedFetched.length >= 14 && cleanedFetched !== prepared.turn.text) {
           prepared.abortAudioPrefetch?.();
@@ -1453,7 +1498,7 @@ const TalkShowStage: React.FC<TalkShowStageProps> = ({
           rhythmCue,
           reactionCue,
         } = prepared;
-        const updatedHistory = [...turnsRef.current.slice(-14), newTurn];
+        const updatedHistory = [...turnsRef.current.slice(-19), newTurn];
         topicTurnsCountRef.current += 1;
         setTopicTurnsCount(topicTurnsCountRef.current);
 
@@ -1898,7 +1943,7 @@ const TalkShowStage: React.FC<TalkShowStageProps> = ({
         text: q,
         timestamp: Date.now(),
       };
-      const nextTurns = [...turnsRef.current.slice(-14), userTurn];
+      const nextTurns = [...turnsRef.current.slice(-19), userTurn];
       turnsRef.current = nextTurns;
       setTurns(nextTurns);
       setLiveCaption({
