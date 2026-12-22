@@ -2706,8 +2706,8 @@ const Face: React.FC<FaceProps> = ({
           normEnergy >= sp.fastEnergy
             ? normEnergy
             : normEnergy < 0.016
-              ? dtLerp(sp.fastEnergy, 0, 0.99)
-              : dtLerp(sp.fastEnergy, normEnergy, 0.96);
+              ? 0
+              : dtLerp(sp.fastEnergy, normEnergy, 0.97);
       } else {
         const energyAlpha = normEnergy > sp.fastEnergy ? 0.90 : 0.80;
         sp.fastEnergy = dtLerp(sp.fastEnergy, normEnergy, energyAlpha);
@@ -2734,9 +2734,9 @@ const Face: React.FC<FaceProps> = ({
           ? clamp((f2Energy - f1Energy * 0.72) * 2.2, 0, 1)
           : 0;
 
-      sp.smoothSibilance = dtLerp(sp.smoothSibilance, rawSibilance, useSyncedTimeline ? 0.96 : 0.78);
-      sp.smoothRoundness = dtLerp(sp.smoothRoundness, rawRoundness, useSyncedTimeline ? 0.96 : 0.74);
-      sp.smoothSpread = dtLerp(sp.smoothSpread, rawSpread, useSyncedTimeline ? 0.96 : 0.74);
+      sp.smoothSibilance = dtLerp(sp.smoothSibilance, rawSibilance, useSyncedTimeline ? 0.98 : 0.78);
+      sp.smoothRoundness = dtLerp(sp.smoothRoundness, rawRoundness, useSyncedTimeline ? 0.98 : 0.74);
+      sp.smoothSpread = dtLerp(sp.smoothSpread, rawSpread, useSyncedTimeline ? 0.98 : 0.74);
 
       const brightnessTarget = useSyncedTimeline
         ? syncSample?.brightness ?? 0
@@ -4435,8 +4435,8 @@ const Face: React.FC<FaceProps> = ({
             if (seriousFactor > 0.45) {
               const rSer = Math.random();
               rpe.autoPose = isMaleNow
-                ? (rSer < 0.34 ? 'relaxed' : rSer < 0.62 ? 'hands-in-pockets' : rSer < 0.82 ? 'hands-clasped' : 'hands-on-thighs')
-                : (rSer < 0.34 ? 'hands-clasped' : rSer < 0.58 ? 'hand-in-pocket-right' : rSer < 0.80 ? 'hand-on-thigh-right' : 'relaxed');
+                ? (rSer < 0.36 ? 'relaxed' : rSer < 0.64 ? 'hands-in-pockets' : rSer < 0.84 ? 'hands-clasped' : 'hands-on-thighs')
+                : (rSer < 0.24 ? 'crossed-arms' : rSer < 0.50 ? 'hands-clasped' : rSer < 0.70 ? 'hand-in-pocket-right' : rSer < 0.86 ? 'hand-on-thigh-right' : 'relaxed');
               rpe.nextChangeAt = time + 8600 + Math.random() * 4800;
             } else if (isMaleNow) {
               const rM = Math.random();
@@ -4447,28 +4447,28 @@ const Face: React.FC<FaceProps> = ({
             } else {
               const rInit = Math.random();
               rpe.autoPose = playfulFactor > 0.45
-                ? (rInit < 0.26 ? 'hand-on-hip' : rInit < 0.48 ? 'hip-and-thigh' : rInit < 0.68 ? 'hand-in-pocket-right' : rInit < 0.86 ? 'contrapposto' : 'hand-on-thigh-left')
-                : (rInit < 0.26 ? 'hand-on-hip' : rInit < 0.48 ? 'hip-and-thigh' : rInit < 0.66 ? 'hand-in-pocket-left' : rInit < 0.84 ? 'hands-on-thighs' : 'contrapposto');
+                ? (rInit < 0.22 ? 'hand-on-hip' : rInit < 0.40 ? 'hip-and-thigh' : rInit < 0.58 ? 'crossed-arms' : rInit < 0.74 ? 'hand-in-pocket-right' : rInit < 0.88 ? 'contrapposto' : 'hand-on-thigh-left')
+                : (rInit < 0.22 ? 'crossed-arms' : rInit < 0.42 ? 'hand-on-hip' : rInit < 0.60 ? 'hip-and-thigh' : rInit < 0.76 ? 'hand-in-pocket-left' : rInit < 0.90 ? 'hands-on-thighs' : 'contrapposto');
               rpe.nextChangeAt = time + (playfulFactor > 0.45 ? 4600 : 6400) + Math.random() * 3200;
             }
           } else {
             const allResting: { pose: BodyPose; weight: number }[] = seriousFactor > 0.45
               ? (isMaleNow
                   ? [
-                      { pose: 'relaxed', weight: 0.24 },
-                      { pose: 'hands-in-pockets', weight: 0.20 },
-                      { pose: 'hand-in-pocket-right', weight: 0.10 },
+                      { pose: 'relaxed', weight: 0.29 },
+                      { pose: 'hands-in-pockets', weight: 0.22 },
+                      { pose: 'hand-in-pocket-right', weight: 0.12 },
                       { pose: 'hands-clasped', weight: 0.20 },
-                      { pose: 'hands-on-thighs', weight: 0.12 },
-                      { pose: 'crossed-arms', weight: 0.14 },
+                      { pose: 'hands-on-thighs', weight: 0.14 },
+                      { pose: 'crossed-arms', weight: 0.03 },
                     ]
                   : [
-                      { pose: 'relaxed', weight: 0.22 },
-                      { pose: 'hands-clasped', weight: 0.20 },
+                      { pose: 'crossed-arms', weight: 0.20 },
+                      { pose: 'relaxed', weight: 0.18 },
+                      { pose: 'hands-clasped', weight: 0.18 },
                       { pose: 'hand-in-pocket-right', weight: 0.12 },
-                      { pose: 'hands-on-thighs', weight: 0.14 },
+                      { pose: 'hands-on-thighs', weight: 0.12 },
                       { pose: 'hand-on-thigh-right', weight: 0.10 },
-                      { pose: 'crossed-arms', weight: 0.12 },
                       { pose: 'contrapposto', weight: 0.10 },
                     ])
               : playfulFactor > 0.45
@@ -4485,40 +4485,42 @@ const Face: React.FC<FaceProps> = ({
                         { pose: 'hands-clasped', weight: 0.05 },
                       ]
                     : [
-                        { pose: 'hand-on-hip', weight: 0.16 },
-                        { pose: 'hip-and-thigh', weight: 0.16 },
-                        { pose: 'hands-in-pockets', weight: 0.10 },
-                        { pose: 'hand-in-pocket-right', weight: 0.10 },
-                        { pose: 'contrapposto', weight: 0.13 },
-                        { pose: 'hand-on-thigh-right', weight: 0.10 },
-                        { pose: 'hand-on-thigh-left', weight: 0.09 },
+                        { pose: 'hand-on-hip', weight: 0.14 },
+                        { pose: 'hip-and-thigh', weight: 0.14 },
+                        { pose: 'crossed-arms', weight: 0.11 },
+                        { pose: 'hands-in-pockets', weight: 0.09 },
+                        { pose: 'hand-in-pocket-right', weight: 0.09 },
+                        { pose: 'contrapposto', weight: 0.11 },
+                        { pose: 'hand-on-thigh-right', weight: 0.09 },
+                        { pose: 'hand-on-thigh-left', weight: 0.08 },
                         { pose: 'hands-on-thighs', weight: 0.07 },
-                        { pose: 'hand-on-hip-left', weight: 0.05 },
+                        { pose: 'hand-on-hip-left', weight: 0.04 },
                         { pose: 'both-hands-hips', weight: 0.04 },
                       ])
                 : (isMaleNow
                     ? [
-                        { pose: 'hands-in-pockets', weight: 0.20 },
+                        { pose: 'hands-in-pockets', weight: 0.22 },
                         { pose: 'hand-in-pocket-right', weight: 0.12 },
                         { pose: 'hand-in-pocket-left', weight: 0.10 },
-                        { pose: 'relaxed', weight: 0.18 },
+                        { pose: 'relaxed', weight: 0.22 },
                         { pose: 'hands-on-thighs', weight: 0.14 },
                         { pose: 'hand-on-thigh-right', weight: 0.08 },
                         { pose: 'hands-clasped', weight: 0.10 },
-                        { pose: 'crossed-arms', weight: 0.08 },
+                        { pose: 'crossed-arms', weight: 0.02 },
                       ]
                     : [
-                        { pose: 'relaxed', weight: 0.12 },
-                        { pose: 'hip-and-thigh', weight: 0.14 },
-                        { pose: 'hand-on-hip', weight: 0.13 },
-                        { pose: 'hands-in-pockets', weight: 0.10 },
-                        { pose: 'hand-in-pocket-right', weight: 0.09 },
-                        { pose: 'hands-on-thighs', weight: 0.11 },
-                        { pose: 'hand-on-thigh-right', weight: 0.08 },
-                        { pose: 'hand-on-thigh-left', weight: 0.07 },
-                        { pose: 'contrapposto', weight: 0.08 },
-                        { pose: 'hands-clasped', weight: 0.05 },
-                        { pose: 'hand-on-hip-left', weight: 0.03 },
+                        { pose: 'crossed-arms', weight: 0.16 },
+                        { pose: 'relaxed', weight: 0.10 },
+                        { pose: 'hip-and-thigh', weight: 0.12 },
+                        { pose: 'hand-on-hip', weight: 0.11 },
+                        { pose: 'hands-in-pockets', weight: 0.09 },
+                        { pose: 'hand-in-pocket-right', weight: 0.08 },
+                        { pose: 'hands-on-thighs', weight: 0.09 },
+                        { pose: 'hand-on-thigh-right', weight: 0.07 },
+                        { pose: 'hand-on-thigh-left', weight: 0.06 },
+                        { pose: 'contrapposto', weight: 0.06 },
+                        { pose: 'hands-clasped', weight: 0.04 },
+                        { pose: 'hand-on-hip-left', weight: 0.02 },
                       ]);
             const restingPool = allResting.filter(item => item.pose !== rpe.autoPose);
             const totalW = restingPool.reduce((sum, item) => sum + item.weight, 0);
@@ -5480,9 +5482,10 @@ const Face: React.FC<FaceProps> = ({
           case 'ok_sign':
           case 'point_idea':
           case 'pinch_tap':
-            he.attackMs = 460;
-            he.holdMs = preview ? 1800 : 1450 + Math.random() * 750;
-            he.releaseMs = 560;
+          case 'let_me_speak':
+            he.attackMs = 420;
+            he.holdMs = preview ? 1950 : 1550 + Math.random() * 750;
+            he.releaseMs = 520;
             break;
           default:
             he.attackMs = 500;
@@ -5614,37 +5617,37 @@ const Face: React.FC<FaceProps> = ({
                   : ['broadcast_sweep', 'debate_counter', 'point_to_colleague', 'mic_emphasis', 'male_confident_fist', 'male_chop_emphasis', 'thumbs_up', 'open_explain', 'two_hands_frame'];
               } else {
                 pool = playfulFactor > 0.35
-                  ? ['broadcast_sweep', 'debate_counter', 'point_to_colleague', 'applause_ironic', 'shrug_playful', 'mic_emphasis', 'female_graceful_present', 'female_ear_tuck', 'hair_flip', 'ok_sign', 'two_hands_frame']
-                  : ['broadcast_sweep', 'debate_counter', 'point_to_colleague', 'female_graceful_present', 'female_collarbone_poise', 'thumbs_up', 'open_explain', 'two_hands_frame', 'heart_chest'];
+                  ? ['broadcast_sweep', 'debate_counter', 'point_to_colleague', 'applause_ironic', 'shrug_playful', 'mic_emphasis', 'female_graceful_present', 'female_ear_tuck', 'hair_flip', 'ok_sign', 'two_hands_frame', 'let_me_speak']
+                  : ['broadcast_sweep', 'debate_counter', 'point_to_colleague', 'female_graceful_present', 'female_collarbone_poise', 'thumbs_up', 'open_explain', 'two_hands_frame', 'heart_chest', 'chin_think', 'let_me_speak'];
               }
             } else if (curSentiment === Sentiment.SAD || curSentiment === Sentiment.FEARFUL) {
               pool = isMaleNow
                 ? ['calm_palm', 'open_explain', 'two_hands_balance', 'chin_think', 'heart_chest']
-                : ['female_collarbone_poise', 'heart_chest', 'open_explain', 'calm_palm', 'two_hands_balance'];
+                : ['female_collarbone_poise', 'heart_chest', 'open_explain', 'calm_palm', 'two_hands_balance', 'chin_think'];
             } else if (curSentiment === Sentiment.DOUBTFUL) {
               pool = isMaleNow
-                ? ['chin_think', 'chin_think', 'stop_wait_palm', 'point_to_colleague', 'shrug_playful', 'debate_counter', 'applause_ironic', 'two_hands_balance', 'air_quotes', 'male_chop_emphasis']
-                : ['hair_touch', 'hair_touch', 'stop_wait_palm', 'point_to_colleague', 'shrug_playful', 'debate_counter', 'applause_ironic', 'two_hands_balance', 'air_quotes', 'chin_think', 'pinch_tap'];
+                ? ['chin_think', 'chin_think', 'stop_wait_palm', 'let_me_speak', 'point_to_colleague', 'shrug_playful', 'debate_counter', 'applause_ironic', 'two_hands_balance', 'air_quotes', 'male_chop_emphasis']
+                : ['chin_think', 'chin_think', 'hair_touch', 'let_me_speak', 'stop_wait_palm', 'point_to_colleague', 'shrug_playful', 'debate_counter', 'applause_ironic', 'two_hands_balance', 'air_quotes', 'pinch_tap'];
             } else if (curSentiment === Sentiment.SURPRISED) {
               pool = isMaleNow
-                ? ['hands_on_head_shock', 'stop_wait_palm', 'shrug_playful', 'broadcast_sweep', 'point_to_colleague', 'two_hands_frame', 'air_quotes']
-                : ['hands_on_head_shock', 'stop_wait_palm', 'shrug_playful', 'broadcast_sweep', 'mouth_shy', 'point_to_colleague', 'two_hands_frame'];
+                ? ['hands_on_head_shock', 'let_me_speak', 'stop_wait_palm', 'shrug_playful', 'broadcast_sweep', 'point_to_colleague', 'two_hands_frame', 'air_quotes']
+                : ['hands_on_head_shock', 'let_me_speak', 'stop_wait_palm', 'shrug_playful', 'broadcast_sweep', 'mouth_shy', 'point_to_colleague', 'two_hands_frame'];
             } else if (curSentiment === Sentiment.ANGRY) {
               pool = isMaleNow
-                ? ['stop_wait_palm', 'point_to_colleague', 'mic_emphasis', 'debate_counter', 'male_chop_emphasis', 'male_confident_fist', 'point_idea']
-                : ['stop_wait_palm', 'point_to_colleague', 'mic_emphasis', 'debate_counter', 'point_idea', 'pinch_tap', 'shrug_playful'];
+                ? ['let_me_speak', 'stop_wait_palm', 'point_to_colleague', 'mic_emphasis', 'debate_counter', 'male_chop_emphasis', 'male_confident_fist', 'point_idea']
+                : ['let_me_speak', 'stop_wait_palm', 'point_to_colleague', 'mic_emphasis', 'debate_counter', 'point_idea', 'pinch_tap', 'shrug_playful'];
             } else if (playfulFactor > 0.4) {
               pool = isMaleNow
-                ? ['point_to_colleague', 'stop_wait_palm', 'applause_ironic', 'broadcast_sweep', 'debate_counter', 'shrug_playful', 'mic_emphasis', 'male_confident_fist', 'air_quotes', 'count_sequence']
-                : ['point_to_colleague', 'stop_wait_palm', 'applause_ironic', 'broadcast_sweep', 'debate_counter', 'shrug_playful', 'mic_emphasis', 'female_graceful_present', 'air_quotes', 'finger_ripple'];
+                ? ['point_to_colleague', 'let_me_speak', 'stop_wait_palm', 'applause_ironic', 'broadcast_sweep', 'debate_counter', 'shrug_playful', 'mic_emphasis', 'male_confident_fist', 'air_quotes', 'count_sequence']
+                : ['point_to_colleague', 'let_me_speak', 'stop_wait_palm', 'applause_ironic', 'broadcast_sweep', 'debate_counter', 'shrug_playful', 'mic_emphasis', 'female_graceful_present', 'air_quotes', 'finger_ripple', 'chin_think'];
             } else if (seriousFactor > 0.45) {
               pool = isMaleNow
-                ? ['broadcast_sweep', 'debate_counter', 'point_to_colleague', 'mic_emphasis', 'male_chop_emphasis', 'open_explain', 'two_hands_balance', 'point_idea']
-                : ['broadcast_sweep', 'debate_counter', 'point_to_colleague', 'female_graceful_present', 'open_explain', 'two_hands_balance', 'pinch_tap'];
+                ? ['broadcast_sweep', 'debate_counter', 'let_me_speak', 'point_to_colleague', 'mic_emphasis', 'male_chop_emphasis', 'open_explain', 'two_hands_balance', 'point_idea']
+                : ['broadcast_sweep', 'debate_counter', 'let_me_speak', 'point_to_colleague', 'female_graceful_present', 'open_explain', 'two_hands_balance', 'pinch_tap', 'chin_think'];
             } else {
               pool = isMaleNow
-                ? ['broadcast_sweep', 'debate_counter', 'point_to_colleague', 'stop_wait_palm', 'mic_emphasis', 'shrug_playful', 'male_chop_emphasis', 'two_hands_balance', 'count_sequence']
-                : ['broadcast_sweep', 'debate_counter', 'point_to_colleague', 'stop_wait_palm', 'mic_emphasis', 'shrug_playful', 'female_graceful_present', 'count_sequence', 'two_hands_balance'];
+                ? ['broadcast_sweep', 'debate_counter', 'let_me_speak', 'point_to_colleague', 'stop_wait_palm', 'mic_emphasis', 'shrug_playful', 'male_chop_emphasis', 'two_hands_balance', 'count_sequence']
+                : ['broadcast_sweep', 'debate_counter', 'let_me_speak', 'point_to_colleague', 'stop_wait_palm', 'mic_emphasis', 'shrug_playful', 'female_graceful_present', 'count_sequence', 'two_hands_balance', 'chin_think'];
             }
             const filtered = pool.filter((k) => k !== he.lastKind);
             const pickPool = filtered.length > 0 ? filtered : pool;
@@ -5653,20 +5656,20 @@ const Face: React.FC<FaceProps> = ({
             const thinkPool: GestureChoreographyKind[] = isMaleNow
               ? ['chin_think', 'chin_think', 'male_collar_adjust', 'temple_think', 'hair_scratch']
               : emotionalTone > 0.45
-                ? ['hair_touch', 'hair_touch', 'female_ear_tuck', 'cheek_rest', 'female_collarbone_poise', 'chin_think']
-                : ['hair_touch', 'hair_touch', 'female_collarbone_poise', 'temple_think', 'hair_scratch', 'chin_think'];
+                ? ['chin_think', 'chin_think', 'hair_touch', 'hair_touch', 'female_ear_tuck', 'cheek_rest', 'female_collarbone_poise']
+                : ['chin_think', 'chin_think', 'hair_touch', 'female_collarbone_poise', 'temple_think', 'hair_scratch'];
             startHandGesture(thinkPool[Math.floor(Math.random() * thinkPool.length)], time, false);
           } else if (curStatus === AgentStatus.LISTENING && he.silentSince > 0 && time - he.silentSince > (playfulFactor > 0.35 ? 1150 : seriousFactor > 0.45 ? 3200 : 2100)) {
             // Expressive attentive listening reactions shaped by gender & personality
             const listenPool: GestureChoreographyKind[] = isMaleNow
               ? playfulFactor > 0.35
-                ? ['chin_think', 'chin_think', 'applause_ironic', 'hands_on_head_shock', 'stop_wait_palm', 'shrug_playful', 'two_hands_balance', 'thumbs_up', 'temple_think']
-                : ['chin_think', 'chin_think', 'male_collar_adjust', 'two_hands_balance', 'temple_think']
+                ? ['chin_think', 'chin_think', 'let_me_speak', 'applause_ironic', 'hands_on_head_shock', 'stop_wait_palm', 'shrug_playful', 'two_hands_balance', 'thumbs_up', 'temple_think']
+                : ['chin_think', 'chin_think', 'let_me_speak', 'male_collar_adjust', 'two_hands_balance', 'temple_think']
               : playfulFactor > 0.35
-                ? ['hair_touch', 'hair_touch', 'applause_ironic', 'hands_on_head_shock', 'stop_wait_palm', 'shrug_playful', 'female_ear_tuck', 'cheek_rest', 'hair_flip']
+                ? ['chin_think', 'chin_think', 'let_me_speak', 'hair_touch', 'applause_ironic', 'hands_on_head_shock', 'stop_wait_palm', 'shrug_playful', 'female_ear_tuck', 'cheek_rest', 'hair_flip']
                 : seriousFactor > 0.45
-                  ? ['hair_touch', 'hair_touch', 'female_collarbone_poise', 'temple_think', 'chin_think']
-                  : ['hair_touch', 'hair_touch', 'female_ear_tuck', 'cheek_rest', 'two_hands_balance'];
+                  ? ['chin_think', 'chin_think', 'let_me_speak', 'hair_touch', 'female_collarbone_poise', 'temple_think']
+                  : ['chin_think', 'chin_think', 'let_me_speak', 'hair_touch', 'female_ear_tuck', 'cheek_rest', 'two_hands_balance'];
             const filteredListen = listenPool.filter((k) => k !== he.lastKind);
             const pickListen = filteredListen.length > 0 ? filteredListen : listenPool;
             startHandGesture(pickListen[Math.floor(Math.random() * pickListen.length)], time, false);
@@ -5682,8 +5685,8 @@ const Face: React.FC<FaceProps> = ({
                 ? ['male_collar_adjust', 'male_confident_fist', 'thumbs_up', 'ok_sign', 'wave_hello', 'chin_think']
                 : ['male_collar_adjust', 'chin_think', 'temple_think']
               : playfulFactor > 0.4
-                ? ['female_ear_tuck', 'female_graceful_present', 'female_collarbone_poise', 'hair_flip', 'wave_hello', 'cheek_rest', 'finger_ripple', 'hair_touch']
-                : ['female_ear_tuck', 'female_collarbone_poise', 'hair_touch', 'cheek_rest'];
+                ? ['chin_think', 'female_ear_tuck', 'female_graceful_present', 'female_collarbone_poise', 'hair_flip', 'wave_hello', 'cheek_rest', 'finger_ripple', 'hair_touch']
+                : ['chin_think', 'female_ear_tuck', 'female_collarbone_poise', 'hair_touch', 'cheek_rest'];
             const filteredIdle = idlePool.filter((k) => k !== he.lastKind);
             const pickIdle = filteredIdle.length > 0 ? filteredIdle : idlePool;
             startHandGesture(pickIdle[Math.floor(Math.random() * pickIdle.length)], time, false);
@@ -5833,6 +5836,7 @@ const Face: React.FC<FaceProps> = ({
               // Keep active hand solidly opaque (1.0) whenever lifted so waist handoff NEVER fades to invisible!
               tgt.opacity = env > 0.015 ? 1 : 0;
               tgt.wristWave = extraWave * genderWaveScale * env;
+              tgt.axialTurn = 0;
             };
 
             const s = he.side;
@@ -5974,26 +5978,37 @@ const Face: React.FC<FaceProps> = ({
               }
 
               case 'chin_think': {
-                // Thoughtful male chin-scratching/stroking pose: dorsal knuckles/fingers actively rub the chin with deep tilt, furrowed brow & contemplative gaze
+                // Thoughtful chin-scratching pose:
+                // Dorsal back-of-hand ("mão em dorso", backView: 0.96 -> thumb pointing OUTWARD "dedão para fora").
+                // For female avatars (Sofia), the extended thumb clearly scratches/rubs the chin while the other 4 fingers tuck softly behind.
                 const scratchOsc = Math.sin(elapsed * 0.0115);
                 const thinkTap = 0.5 + 0.5 * scratchOsc;
                 const chinStroke = Math.sin(elapsed * 0.0044);
-                const fingers: HandArticulation = {
-                  index: { curl: 0.34 + thinkTap * 0.28, spread: -3 + scratchOsc * 1.4, tipBendX: -2.8 },
-                  middle: { curl: 0.68 + thinkTap * 0.16, spread: 1, tipBendX: -0.8 },
-                  ring: { curl: 0.86, spread: 4, tipBendX: 0 },
-                  pinky: { curl: 0.92, spread: 7, tipBendX: 0 },
-                  thumb: { angle: -42 + chinStroke * 5.0 + scratchOsc * 2.2, curl: 0.18 + thinkTap * 0.10, oppose: 0.10 },
-                  backView: 0.88,
-                };
+                const fingers: HandArticulation = isMaleNow
+                  ? {
+                      index: { curl: 0.34 + thinkTap * 0.28, spread: -3 + scratchOsc * 1.4, tipBendX: -2.8 },
+                      middle: { curl: 0.68 + thinkTap * 0.16, spread: 1, tipBendX: -0.8 },
+                      ring: { curl: 0.86, spread: 4, tipBendX: 0 },
+                      pinky: { curl: 0.92, spread: 7, tipBendX: 0 },
+                      thumb: { angle: -46 + chinStroke * 5.0 + scratchOsc * 2.5, curl: 0.18 + thinkTap * 0.10, oppose: 0.06 },
+                      backView: 0.94,
+                    }
+                  : {
+                      index: { curl: 0.72 + thinkTap * 0.10, spread: 0, tipBendX: 0 },
+                      middle: { curl: 0.84 + thinkTap * 0.08, spread: 0, tipBendX: 0 },
+                      ring: { curl: 0.90, spread: 0, tipBendX: 0 },
+                      pinky: { curl: 0.95, spread: 0, tipBendX: 0 },
+                      thumb: { angle: -54 + chinStroke * 4.0 + scratchOsc * 7.5, curl: 0.16 + thinkTap * 0.12, oppose: 0.04 },
+                      backView: 0.96,
+                    };
                 applyToSide(
                   'right',
                   fingers,
-                  181 + chinStroke * 3.8 + scratchOsc * 1.6,
-                  311 + thinkTap * 3.4,
-                  -24 + chinStroke * 3.8 + scratchOsc * 2.0,
+                  (isMaleNow ? 181 : 170) + chinStroke * (isMaleNow ? 3.8 : 2.8) + scratchOsc * (isMaleNow ? 1.6 : 2.0),
+                  (isMaleNow ? 311 : 306) + thinkTap * (isMaleNow ? 3.4 : 3.0),
+                  (isMaleNow ? -24 : -34) + chinStroke * 4.0 + scratchOsc * 2.6,
                   chinStroke * 4.2 + scratchOsc * 2.5,
-                  1.22,
+                  isMaleNow ? 1.22 : 1.16,
                   true
                 );
                 // Exaggerated contemplative face expression (deep tilt + furrowed asymmetric brows + sideways thinking pout!)
@@ -6519,15 +6534,15 @@ const Face: React.FC<FaceProps> = ({
               }
 
               case 'male_confident_fist': {
-                // Assured masculine chest-level closed-fist nod of determination & enthusiasm
+                // Assured masculine chest-level closed-fist nod with dorsal back-of-hand & thumb clearly outward ("dedão para fora")
                 const pump = Math.sin(elapsed * 0.0095);
                 const fingers: HandArticulation = {
                   index: { curl: 0.94, spread: 0, tipBendX: 0 },
                   middle: { curl: 0.96, spread: 0, tipBendX: 0 },
                   ring: { curl: 0.96, spread: 0, tipBendX: 0 },
                   pinky: { curl: 0.92, spread: 0, tipBendX: 0 },
-                  thumb: { angle: -16, curl: 0.62, oppose: 0.88 },
-                  backView: 0.15,
+                  thumb: { angle: -38, curl: 0.36, oppose: 0.12 },
+                  backView: 0.92,
                 };
                 applyToSide(
                   s,
@@ -6837,6 +6852,38 @@ const Face: React.FC<FaceProps> = ({
                 faceCoopTarget.rightBrowY = -4.2 * coopEnv;
                 faceCoopTarget.headPitch = 2.6 * coopEnv;
                 faceCoopTarget.headTilt = (isRight ? -4.5 : 4.5) * coopEnv;
+                break;
+              }
+
+              case 'let_me_speak': {
+                // "Deixa eu falar": index finger straight up, other 3 curled & held in front by thumb,
+                // palm view (backView: 0) with natural 90° forearm-axis twist (3/4 profile keeping thumb & curled fingers crisp).
+                const beat = Math.sin(elapsed * 0.0105);
+                const nod = 0.5 + 0.5 * beat;
+                const turnPulse = Math.sin(elapsed * 0.0052) * 0.08;
+                const fingers: HandArticulation = {
+                  index: { curl: 0.02 + nod * 0.05, spread: -1, tipBendX: 0 },
+                  middle: { curl: 0.95, spread: 0, tipBendX: 0 },
+                  ring: { curl: 0.96, spread: 0, tipBendX: 0 },
+                  pinky: { curl: 0.97, spread: 0, tipBendX: 0 },
+                  thumb: { angle: -14, curl: 0.56, oppose: 0.86 },
+                  backView: 0,
+                };
+                applyToSide(
+                  s,
+                  fingers,
+                  isRight ? 222 : 78,
+                  332 - nod * 5.2,
+                  (isRight ? -8 : 8) + beat * 2.6,
+                  beat * 3.2 + speechStress * 4.2,
+                  1.16
+                );
+                const activeTgt = (isFoodPropHeld && s === 'right' ? 'left' : s) === 'left' ? handLeftTarget : handRightTarget;
+                activeTgt.axialTurn = clamp(0.84 + turnPulse, 0.72, 0.94) * env;
+                faceCoopTarget.leftBrowY = -3.4 * coopEnv;
+                faceCoopTarget.rightBrowY = -3.0 * coopEnv;
+                faceCoopTarget.headPitch = -2.2 * coopEnv;
+                faceCoopTarget.headTilt = (isRight ? -3.6 : 3.6) * coopEnv;
                 break;
               }
             }
@@ -7183,6 +7230,7 @@ const Face: React.FC<FaceProps> = ({
         cur.fingers.thumb.oppose = lerp(cur.fingers.thumb.oppose, lerp(tgt.fingers.thumb.oppose, 0.20, enforceDorsalT), fk);
         const effBackViewTarget = isIdleAtRest ? 0.96 : Math.max(tgt.fingers.backView, enforceDorsalT);
         cur.fingers.backView = lerp(cur.fingers.backView, effBackViewTarget, hWristK);
+        cur.axialTurn = lerp(cur.axialTurn ?? 0, isLoweringToRest ? 0 : (tgt.axialTurn ?? 0), hWristK);
         cur.handMode = tgt.handMode ?? 'standard';
       };
       blendHand('left', he.current.left, handLeftTarget, he.vel.left, liveRestL);
@@ -7219,7 +7267,7 @@ const Face: React.FC<FaceProps> = ({
       const isLiveSpeechCommit =
         isActivelyTalking || useSyncedTimeline || curStatus === AgentStatus.SPEAKING;
       const minCommitMs = isLiveSpeechCommit
-        ? 15
+        ? 13.5
         : he.activeKind !== null || isHoldingFoodProp
           ? 110
           : 155;
@@ -9713,40 +9761,46 @@ const Face: React.FC<FaceProps> = ({
     switch (activeEarShape) {
       case 'round':
         return {
-          outer: "M2,2 C -17,1, -20,34, -3,44 C 2,40, 4,14, 2,2 Z",
-          helixRim: "M0.5,6 C -5,2.5, -14.5,4, -16.5,14.5 C -17.8,24, -14,34, -8,39.5",
-          scaphaShadow: "M-1.5,9 C -6,6, -12.5,7.5, -13.8,15.5 C -14.6,23.5, -11.5,31.5, -6.5,36",
-          antihelix: "M-2.5,13.5 C -7.5,10.5, -10.5,14, -10.5,20 C -10.5,25.5, -8,31, -4.5,33.5",
-          antihelixCrus: "M-5.5,13.5 C -7.8,15.5, -9,18, -9.8,20.5",
-          conchaFill: "M-1.5,16 C -7,15.5, -9,20, -8.5,25.5 C -8,30, -4.5,32.5, -1.5,31 Z",
-          tragus: "M-1,19 C -4.6,20.2, -4.8,25.6, -1.2,27.5",
-          antitragus: "M-3.2,32.5 C -5.8,33.2, -7.2,35.2, -5.2,37.2",
+          outer: "M2,3 C -4,-1.5, -13.5,0.5, -17,11.5 C -19.2,20.5, -16.2,32.8, -10.4,39.8 C -6.8,44, -2.2,44.2, 0.5,41.2 C 3.4,37.8, 4.2,14, 2,3 Z",
+          outerContour: "M1.6,3.4 C -4.2,-1.2, -13.5,0.8, -16.8,11.5 C -19,20.5, -16,32.6, -10.3,39.6 C -6.8,43.8, -2.3,44, 0.4,41",
+          helixRim: "M0.6,6.8 C -4.8,2.6, -14,4.2, -16.2,14.2 C -17.6,23.8, -14.2,34, -8,39.6",
+          scaphaShadow: "M-1.4,9.6 C -5.8,6.2, -12.4,7.6, -13.6,15.6 C -14.4,23.6, -11.4,31.6, -6.4,36.2",
+          antihelix: "M-2.2,13.5 C -7.4,10.2, -10.6,13.8, -10.6,20.2 C -10.6,25.8, -8,31.2, -4.4,33.6",
+          antihelixCrus: "M-5.4,13.4 C -7.8,15.4, -9.2,18, -9.9,20.6",
+          conchaFill: "M-1.4,16 C -7,15.4, -9.2,20, -8.6,25.6 C -8,30.2, -4.4,32.6, -1.2,30.8 Z",
+          canalShadow: "M-1.8,20.8 C -5.2,20.8, -6.2,24.4, -4.2,27.6 C -2.8,28.8, -1.4,27.8, -1.2,25.2 Z",
+          tragus: "M-0.8,18.6 C -4.8,19.8, -5.0,25.8, -1.0,27.8",
+          antitragus: "M-3.0,32.4 C -5.8,33.0, -7.4,35.4, -5.2,37.4",
           lobeAnchor: [-5.8, 39.2] as [number, number],
           cuffAnchor: [-15.8, 20.5] as [number, number],
         };
       case 'slightly-pointed':
         return {
-          outer: "M2,3 C -6,-2, -16,-4, -19,0 C -17,10, -16,32, -3,43 C 2,38, 4,14, 2,3 Z",
-          helixRim: "M0.5,6 C -6,1.2, -14,-1, -17.2,2.2 C -15.5,12, -14.5,28, -7.5,38.5",
-          scaphaShadow: "M-1.5,8.5 C -6.5,4.2, -12.5,3.2, -14.5,6.8 C -13.2,15, -12,26.5, -6.2,35",
-          antihelix: "M-2.5,12.5 C -8,8.5, -11.2,11.5, -11,18.5 C -10.8,25, -8,30.5, -4.2,33",
+          outer: "M2,3.5 C -5.8,-2.2, -15.8,-4.2, -19.2,0.2 C -17.4,10.5, -16.4,30.5, -9.8,39.4 C -6.4,43.8, -2,43.6, 0.6,40.4 C 3.4,36.8, 4.2,14, 2,3.5 Z",
+          outerContour: "M1.6,3.8 C -5.8,-2.0, -15.6,-4.0, -19,0.2 C -17.2,10.5, -16.2,30.3, -9.6,39.2 C -6.2,43.5, -2,43.4, 0.5,40.2",
+          helixRim: "M0.6,6.4 C -6,1.2, -14.2,-1, -17.2,2.4 C -15.6,12.2, -14.6,28, -7.5,38.6",
+          scaphaShadow: "M-1.5,8.8 C -6.5,4.2, -12.5,3.2, -14.5,6.8 C -13.2,15, -12,26.5, -6.2,35",
+          antihelix: "M-2.4,12.6 C -8,8.4, -11.2,11.6, -11,18.6 C -10.8,25.2, -8,30.6, -4.2,33.2",
           antihelixCrus: "M-6,12 C -8.5,14, -9.8,16.8, -10.2,19.5",
-          conchaFill: "M-1.5,16 C -7.2,15.2, -9.2,19.8, -8.6,25.2 C -8,29.8, -4.5,32.2, -1.5,30.8 Z",
-          tragus: "M-1,19 C -4.8,20.2, -4.8,25.6, -1.2,27.4",
-          antitragus: "M-3.2,32.2 C -5.6,33, -7,34.8, -5.2,36.8",
+          conchaFill: "M-1.4,16 C -7.2,15.2, -9.2,19.8, -8.6,25.2 C -8,29.8, -4.4,32.2, -1.2,30.8 Z",
+          canalShadow: "M-1.8,20.8 C -5.2,20.8, -6.2,24.4, -4.2,27.4 C -2.8,28.6, -1.4,27.6, -1.2,25 Z",
+          tragus: "M-0.8,18.8 C -4.8,20.0, -5.0,25.8, -1.0,27.6",
+          antitragus: "M-3.0,32.2 C -5.6,33.0, -7.2,35.0, -5.2,37.0",
           lobeAnchor: [-5.5, 38.6] as [number, number],
           cuffAnchor: [-15.2, 16.5] as [number, number],
         };
       case 'pointed':
         return {
-          outer: "M2,4 C -8,-3, -20,-10, -27,-8 C -23,4, -17,28, -3,43 C 2,38, 4,15, 2,4 Z",
-          helixRim: "M0.5,6.5 C -8,0, -18.5,-6.5, -24.5,-5.8 C -20.5,5, -15.5,25.5, -7.5,38.2",
+          outer: "M2,4 C -8,-3, -20,-10, -27,-8 C -23.2,4.5, -17.2,27.8, -9.8,39.2 C -6.4,43.8, -2,43.6, 0.6,40.4 C 3.4,36.8, 4.2,15, 2,4 Z",
+          outerContour: "M1.6,4.2 C -8,-2.8, -19.8,-9.6, -26.8,-7.8 C -23,4.5, -17,27.6, -9.6,39 C -6.2,43.5, -2,43.4, 0.5,40.2",
+          helixRim: "M0.6,6.8 C -8,0, -18.5,-6.5, -24.5,-5.8 C -20.5,5, -15.5,25.5, -7.5,38.2",
           scaphaShadow: "M-1.5,9 C -9,2.5, -16.5,-2.2, -20.5,-1.2 C -17,8.5, -13,24, -6.5,34.5",
           antihelix: "M-2.5,12 C -9,6.5, -14.5,5.5, -13.5,14 C -12.5,22.5, -8.5,29.5, -4.2,33",
           antihelixCrus: "M-7,10.2 C -10,12.5, -11.5,15.5, -11.8,18.8",
-          conchaFill: "M-1.5,16 C -7.4,15.2, -9.4,20, -8.8,25.2 C -8.1,29.8, -4.6,32.2, -1.5,30.8 Z",
-          tragus: "M-1,19 C -4.8,20.2, -4.8,25.6, -1.2,27.4",
-          antitragus: "M-3.2,32.2 C -5.6,33, -7,34.8, -5.2,36.8",
+          conchaFill: "M-1.4,16 C -7.4,15.2, -9.4,20, -8.8,25.2 C -8.1,29.8, -4.5,32.2, -1.2,30.8 Z",
+          canalShadow: "M-1.8,20.8 C -5.2,20.8, -6.2,24.4, -4.2,27.4 C -2.8,28.6, -1.4,27.6, -1.2,25 Z",
+          tragus: "M-0.8,18.8 C -4.8,20.0, -5.0,25.8, -1.0,27.6",
+          antitragus: "M-3.0,32.2 C -5.6,33.0, -7.2,35.0, -5.2,37.0",
           lobeAnchor: [-5.5, 38.6] as [number, number],
           cuffAnchor: [-17.5, 12.5] as [number, number],
         };
@@ -9754,29 +9808,35 @@ const Face: React.FC<FaceProps> = ({
       default:
         return {
           outer: isMale
-            ? "M2,0 C -17,3, -18,36, -3,47 C 2,42, 4,14, 2,0 Z"
-            : "M2,1 C -15,3, -16,33, -3,43 C 2,38, 4,14, 2,1 Z",
+            ? "M2.2,2.5 C -4.2,-2.2, -13.8,0.2, -16.8,11.6 C -18.8,20.8, -16.6,33.4, -10.8,41.6 C -7.0,46.4, -2.2,46.2, 0.8,42.8 C 3.6,39.2, 4.4,14.2, 2.2,2.5 Z"
+            : "M2.0,2.8 C -3.8,-1.6, -12.4,0.6, -15.0,11.0 C -16.8,19.4, -14.8,31.0, -9.4,38.4 C -6.0,42.8, -1.8,42.8, 0.6,39.6 C 3.2,36.2, 4.0,14.0, 2.0,2.8 Z",
+          outerContour: isMale
+            ? "M1.6,2.8 C -4.2,-2.0, -13.6,0.4, -16.6,11.6 C -18.6,20.8, -16.4,33.2, -10.6,41.4 C -6.8,46.2, -2.2,46.0, 0.6,42.6"
+            : "M1.5,3.2 C -3.8,-1.4, -12.2,0.8, -14.8,11.0 C -16.6,19.4, -14.6,30.8, -9.2,38.2 C -5.8,42.6, -1.8,42.6, 0.5,39.4",
           helixRim: isMale
-            ? "M0.8,5 C -5,2.2, -14.2,4.8, -15.6,15.2 C -16.6,25.5, -13.2,36.2, -7.2,42"
-            : "M0.6,5.5 C -4.5,2.8, -12.8,5.2, -14,14.5 C -14.8,23.8, -12,33.2, -6.8,38.6",
+            ? "M0.8,5.8 C -4.8,1.8, -13.8,4.0, -15.6,14.8 C -16.8,25.2, -13.6,36.4, -7.2,42.2"
+            : "M0.6,6.0 C -4.4,2.4, -12.6,4.4, -14.0,14.2 C -15.0,23.6, -12.2,33.4, -6.8,38.6",
           scaphaShadow: isMale
-            ? "M-1.5,8.5 C -5.8,5.8, -11.8,8.2, -12.8,16.5 C -13.5,24.8, -10.8,33, -5.8,37.8"
-            : "M-1.4,8.5 C -5.2,6, -10.8,8.2, -11.6,15.5 C -12.2,23, -9.8,30.5, -5.4,34.8",
+            ? "M-1.4,9.0 C -5.8,5.6, -11.8,7.8, -12.8,16.4 C -13.6,24.8, -10.8,33.2, -5.8,38.0"
+            : "M-1.3,8.8 C -5.2,5.8, -10.8,7.8, -11.6,15.4 C -12.2,23.0, -9.8,30.6, -5.4,34.8",
           antihelix: isMale
-            ? "M-2.2,13.5 C -7.2,10.8, -10.2,14.5, -10.2,21.2 C -10.2,27.5, -7.8,33, -4.2,35.8"
-            : "M-2.2,12.8 C -6.6,10.2, -9.4,13.8, -9.4,19.8 C -9.4,25.5, -7.2,30.5, -4,33",
+            ? "M-2.2,13.6 C -7.4,10.6, -10.4,14.4, -10.4,21.4 C -10.4,27.8, -7.8,33.2, -4.0,36.0"
+            : "M-2.2,12.8 C -6.8,10.0, -9.6,13.6, -9.6,20.0 C -9.6,25.8, -7.2,30.6, -3.8,33.2",
           antihelixCrus: isMale
-            ? "M-5.2,13.2 C -7.5,15.4, -8.8,18.2, -9.4,21.2"
-            : "M-4.8,12.6 C -6.8,14.6, -8,17.2, -8.6,19.8",
+            ? "M-5.2,13.0 C -7.6,15.2, -9.0,18.2, -9.6,21.4"
+            : "M-4.8,12.4 C -6.8,14.4, -8.2,17.2, -8.8,19.8",
           conchaFill: isMale
-            ? "M-1.4,16.5 C -7,15.8, -9,20.8, -8.4,26.8 C -7.8,31.8, -4.4,34.5, -1.4,32.8 Z"
-            : "M-1.4,15.8 C -6.4,15.2, -8.2,19.8, -7.8,25 C -7.2,29.5, -4.2,31.8, -1.4,30.4 Z",
+            ? "M-1.2,16.2 C -7.0,15.4, -9.4,20.6, -8.6,26.8 C -8.0,32.0, -4.2,34.8, -1.2,32.8 Z"
+            : "M-1.2,15.6 C -6.4,14.8, -8.4,19.6, -7.8,25.0 C -7.2,29.6, -4.0,32.0, -1.2,30.4 Z",
+          canalShadow: isMale
+            ? "M-1.8,21.4 C -5.4,21.2, -6.6,25.2, -4.4,28.6 C -2.8,30.0, -1.4,28.8, -1.2,26.0 Z"
+            : "M-1.7,20.2 C -4.9,20.0, -6.0,23.8, -4.0,26.8 C -2.6,28.0, -1.3,27.0, -1.1,24.4 Z",
           tragus: isMale
-            ? "M-1,19.5 C -5,20.8, -5,26.8, -1.2,28.8"
-            : "M-1,18.6 C -4.6,19.8, -4.6,25.2, -1.2,27",
+            ? "M-0.8,19.2 C -5.0,20.4, -5.2,26.8, -1.0,28.8"
+            : "M-0.8,18.4 C -4.6,19.6, -4.8,25.2, -1.0,27.0",
           antitragus: isMale
-            ? "M-3.2,34.2 C -5.8,35, -7.2,37, -5.2,39.2"
-            : "M-3,31.8 C -5.4,32.5, -6.6,34.4, -4.8,36.2",
+            ? "M-3.0,34.2 C -5.8,35.0, -7.4,37.2, -5.0,39.4"
+            : "M-2.8,31.6 C -5.4,32.4, -6.8,34.4, -4.8,36.4",
           lobeAnchor: (isMale ? [-5.8, 41.8] : [-5.2, 38.4]) as [number, number],
           cuffAnchor: (isMale ? [-14.8, 21] : [-13.4, 19.5]) as [number, number],
         };
@@ -10159,6 +10219,15 @@ const Face: React.FC<FaceProps> = ({
               : `rgba(38, 16, 8, ${clamp(0.11 * shadeMult * sideShadowMult, 0.02, 0.40).toFixed(3)})`
           }
         />
+        {/* Crisp outer anatomical ear silhouette contour (strengthened in 3/4 & side profile) */}
+        <path
+          d={earGeometry.outerContour}
+          stroke={`rgba(68, 32, 20, ${clamp((0.20 + frontBlend * 0.24) * lerp(0.75, 1.3, faceShade), 0.14, 0.48).toFixed(3)})`}
+          strokeWidth={(1.15 + frontBlend * 0.35).toFixed(2)}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          fill="none"
+        />
         {/* Soft cheek-blend mask along anterior attachment edge so the ear merges smoothly into the jaw ramus */}
         {inFrontOfFace && (
           <path
@@ -10170,10 +10239,14 @@ const Face: React.FC<FaceProps> = ({
             opacity={(0.82 * frontBlend).toFixed(3)}
           />
         )}
-        {/* Concave concha hollow shadow */}
+        {/* Concave concha hollow shadow & deeper ear-canal recess */}
         <path
           d={earGeometry.conchaFill}
           fill={`rgba(48, 22, 14, ${clamp((0.18 + (1 - litT) * 0.14) * lerp(0.7, 1.25, faceShade), 0.10, 0.38).toFixed(3)})`}
+        />
+        <path
+          d={earGeometry.canalShadow}
+          fill={`rgba(30, 12, 8, ${clamp((0.22 + frontBlend * 0.16) * lerp(0.72, 1.28, faceShade), 0.14, 0.46).toFixed(3)})`}
         />
         {/* Scaphoid groove shadow tucked inside the rolled outer helix */}
         <path
@@ -10186,48 +10259,63 @@ const Face: React.FC<FaceProps> = ({
         {/* Sculpted rolled outer helix rim with soft rim highlight */}
         <path
           d={earGeometry.helixRim}
-          stroke={`rgba(72, 36, 24, ${clamp(0.24 * lerp(0.7, 1.3, faceShade), 0.12, 0.36).toFixed(3)})`}
-          strokeWidth="1.15"
+          stroke={`rgba(72, 36, 24, ${clamp((0.26 + frontBlend * 0.12) * lerp(0.7, 1.3, faceShade), 0.14, 0.42).toFixed(3)})`}
+          strokeWidth={(1.2 + frontBlend * 0.2).toFixed(2)}
           strokeLinecap="round"
           fill="none"
         />
         <path
           d={earGeometry.helixRim}
-          stroke={`rgba(255, 246, 236, ${clamp((0.14 + litT * 0.26) * lerp(0.65, 1.2, faceShade), 0.08, 0.40).toFixed(3)})`}
-          strokeWidth="1.65"
+          stroke={`rgba(255, 246, 236, ${clamp((0.16 + litT * 0.28) * lerp(0.65, 1.2, faceShade), 0.08, 0.42).toFixed(3)})`}
+          strokeWidth="1.75"
           strokeLinecap="round"
           fill="none"
           transform="translate(-0.75, -0.35)"
         />
-        {/* Antihelix Y-ridge & crus */}
+        {/* Antihelix Y-ridge highlight, groove shadow & crus */}
         <path
           d={earGeometry.antihelix}
-          stroke={`rgba(68, 34, 22, ${clamp(0.23 * lerp(0.7, 1.3, faceShade), 0.10, 0.36).toFixed(3)})`}
-          strokeWidth="1.35"
+          stroke={`rgba(68, 34, 22, ${clamp((0.24 + frontBlend * 0.10) * lerp(0.7, 1.3, faceShade), 0.12, 0.40).toFixed(3)})`}
+          strokeWidth="1.4"
           strokeLinecap="round"
           fill="none"
         />
         <path
+          d={earGeometry.antihelix}
+          stroke={`rgba(255, 246, 238, ${clamp((0.12 + litT * 0.16) * lerp(0.65, 1.2, faceShade), 0.06, 0.28).toFixed(3)})`}
+          strokeWidth="0.95"
+          strokeLinecap="round"
+          fill="none"
+          transform="translate(-0.85, -0.4)"
+        />
+        <path
           d={earGeometry.antihelixCrus}
-          stroke={`rgba(68, 34, 22, ${clamp(0.17 * lerp(0.7, 1.3, faceShade), 0.08, 0.28).toFixed(3)})`}
+          stroke={`rgba(68, 34, 22, ${clamp(0.18 * lerp(0.7, 1.3, faceShade), 0.08, 0.30).toFixed(3)})`}
           strokeWidth="1.05"
           strokeLinecap="round"
           fill="none"
         />
-        {/* Tragus & antitragus cartilage notches */}
+        {/* Tragus & antitragus cartilage notches + soft rounded earlobe cushion highlight */}
         <path
           d={earGeometry.tragus}
-          stroke={`rgba(62, 30, 20, ${clamp(0.22 * lerp(0.7, 1.3, faceShade), 0.10, 0.34).toFixed(3)})`}
-          strokeWidth="1.2"
+          stroke={`rgba(62, 30, 20, ${clamp((0.24 + frontBlend * 0.10) * lerp(0.7, 1.3, faceShade), 0.12, 0.38).toFixed(3)})`}
+          strokeWidth="1.3"
           strokeLinecap="round"
           fill="none"
         />
         <path
           d={earGeometry.antitragus}
-          stroke={`rgba(62, 30, 20, ${clamp(0.16 * lerp(0.7, 1.3, faceShade), 0.08, 0.26).toFixed(3)})`}
-          strokeWidth="1.0"
+          stroke={`rgba(62, 30, 20, ${clamp(0.18 * lerp(0.7, 1.3, faceShade), 0.08, 0.28).toFixed(3)})`}
+          strokeWidth="1.05"
           strokeLinecap="round"
           fill="none"
+        />
+        <ellipse
+          cx={earGeometry.lobeAnchor[0]}
+          cy={earGeometry.lobeAnchor[1] - 0.8}
+          rx="2.6"
+          ry="2.0"
+          fill={`rgba(255, 246, 236, ${clamp((0.14 + litT * 0.18) * lerp(0.65, 1.2, faceShade), 0.08, 0.30).toFixed(3)})`}
         />
         {renderEarEarring(litT)}
       </g>

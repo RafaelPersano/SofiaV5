@@ -27,8 +27,8 @@ const StudioChair: React.FC<StudioChairProps> = ({
   isNewsDeskAccent = 'news',
   stationLabel = 'AO VIVO',
 }) => {
-  // Rich 2.5D swivel perspective matching torsoYaw plus a gentle swivel follow from headYaw
-  const faceSwivelOffset = Math.max(-12, Math.min(12, headYaw * 0.16));
+  // Rich 2.5D swivel perspective matching torsoYaw plus up to ±30° axis swivel follow when looking sideways
+  const faceSwivelOffset = Math.max(-30, Math.min(30, headYaw * 0.36));
   const clampedChairYaw = Math.max(-80, Math.min(80, torsoYaw + faceSwivelOffset));
   const yawSign = clampedChairYaw >= 0 ? 1 : -1;
   const yawFrac = yawSign * Math.min(1, Math.pow(Math.abs(clampedChairYaw) / 72, 0.72));

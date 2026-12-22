@@ -73,13 +73,15 @@ export type GestureChoreographyKind =
   | 'point_to_colleague'
   | 'hands_on_head_shock'
   | 'applause_ironic'
-  | 'stop_wait_palm';
+  | 'stop_wait_palm'
+  | 'let_me_speak';
 
 export const GESTURE_SHOWCASE_ORDER: { kind: GestureChoreographyKind; label: string }[] = [
   { kind: 'broadcast_sweep', label: 'Apresentação ampla (Duas mãos TV)' },
   { kind: 'debate_counter', label: 'Contraponto alternado (Debate)' },
   { kind: 'point_to_colleague', label: 'Apontando para o colega (Debate)' },
   { kind: 'stop_wait_palm', label: 'Palma "Calma lá / Espera aí"' },
+  { kind: 'let_me_speak', label: 'Deixa eu falar (Indicador levantado)' },
   { kind: 'applause_ironic', label: 'Palmas irônicas (Deboche TV)' },
   { kind: 'hands_on_head_shock', label: 'Mão na testa (Espanto / Choque)' },
   { kind: 'shrug_playful', label: 'Dar de ombros irônico (Duas mãos)' },
@@ -123,6 +125,8 @@ export interface SingleHandState {
   wristWave: number;
   fingers: HandArticulation;
   handMode?: HandRenderMode;
+  /** 0 = flat facing camera, 1 = natural 90° forearm-axis side twist (e.g. "deixa eu falar") */
+  axialTurn?: number;
 }
 
 export interface HandsRenderState {
@@ -490,7 +494,11 @@ const SingleHandSvg: React.FC<SingleHandSvgProps> = ({
   const wristTurnSquash = isStandardHand
     ? 1 - Math.min(0.14, Math.abs(state.wristWave) * 0.0085)
     : 1;
-  const sx = state.scale * genderScaleX * wristTurnSquash * flipSmooth * mirrorX;
+  // Natural 3/4 forearm-axis twist (used by "deixa eu falar" so palm & thumb gripping 3 fingers stay readable while twisted sideways)
+  const axialSquash = isStandardHand
+    ? 1 - clamp(state.axialTurn ?? 0, 0, 1) * 0.28
+    : 1;
+  const sx = state.scale * genderScaleX * wristTurnSquash * axialSquash * flipSmooth * mirrorX;
   const sy = state.scale * genderScaleY;
   const gradId = `${uid}-handShade-${side}`;
   const fingerGradId = `${uid}-fingerCyl-${side}`;
