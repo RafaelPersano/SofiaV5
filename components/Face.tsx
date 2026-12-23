@@ -589,9 +589,9 @@ function buildSculptedProfileAnchors(
   const jawDrop = jawAdj * 3.8 + (isMale ? 2.8 : -0.8) + bias.jawDrop;
   const jawBackX = -jawAdj * 2.2 + bias.jawBackX;
   const occiputBack = (isMale ? -1.8 : -0.8) + bias.occiputBack;
-  const mouthY = isMale ? 225.5 : 222.5;
-  const chinTipY = (isMale ? 256.5 : 252.5) + chinDrop * 0.60;
-  const chinBaseY = (isMale ? 267.0 : 262.0) + chinDrop;
+  const mouthY = isMale ? 228.0 : 224.0;
+  const chinTipY = (isMale ? 257.5 : 253.5) + chinDrop * 0.58;
+  const chinBaseY = (isMale ? 267.5 : 262.5) + chinDrop;
   const gonialY = (isMale ? 236.5 : 230.5) + jawDrop;
   const gonialX = (isMale ? 123.5 : 126.5) + jawBackX;
 
@@ -599,16 +599,16 @@ function buildSculptedProfileAnchors(
     [136.0, crownY],                                           // 0: crown vertex
     [164.5, crownY + 4.8],                                     // 1: upper forehead dome (natural rounded sweep)
     [178.0, 93.5],                                             // 2: frontal bossing (gentle slope, zero forward bulge)
-    [184.5 + browFwd, 118.0],                                  // 3: noble brow ridge (tucked naturally behind subnasale & chin)
-    [178.6, 138.8],                                            // 4: crisp nasion (aligns right onto nasal root)
-    [186.2 + cheekFwd * 0.72, 164.8],                          // 5: malar / cheek plane stepping forward from nasion
-    [193.8, 194.2],                                            // 6: subnasale (aligned with noseCenterX, clearly ahead of brow)
-    [200.2 + chinFwd * 0.14, mouthY - 5.2],                    // 7: upper lip / philtrum projection (gentler curved sweep)
-    [194.8 + chinFwd * 0.10, mouthY + 0.6],                    // 8: oral fissure tuck
-    [197.9 + chinFwd * 0.14, mouthY + 7.4],                    // 9: lower lip fullness
-    [185.6 + chinFwd * 0.12, mouthY + 17.6],                   // 10: refined mentolabial sulcus
-    [195.0 + chinFwd, chinTipY],                               // 11: pogonion (proud sculpted chin tip ahead of brow)
-    [177.0 + chinFwd * 0.45, chinBaseY - 0.6],                 // 12: menton (clean chin base)
+    [184.2 + browFwd * 0.85, 118.2],                           // 3: noble brow ridge (tucked naturally behind subnasale & chin)
+    [178.8, 139.2],                                            // 4: crisp nasion (aligns right onto nasal root)
+    [185.8 + cheekFwd * 0.55, 165.6],                          // 5: soft harmonious malar / cheek curve flowing toward subnasale
+    [193.0, 195.2],                                            // 6: subnasale (flush under nose base, seamless philtrum entry)
+    [195.2 + chinFwd * 0.10, mouthY - 5.2],                    // 7: upper lip / philtrum sweep (smooth gentle curve, no lump)
+    [192.4 + chinFwd * 0.08, mouthY + 0.4],                    // 8: oral fissure aligned 1:1 with rendered mouth center
+    [193.8 + chinFwd * 0.10, mouthY + 6.8],                    // 9: soft natural lower lip fullness
+    [189.8 + chinFwd * 0.16, mouthY + 15.8],                   // 10: smooth mentolabial transition (no sharp cliff)
+    [192.4 + chinFwd * 0.78, chinTipY],                        // 11: balanced sculpted chin tip harmonized with lips
+    [178.4 + chinFwd * 0.42, chinBaseY - 0.6],                 // 12: menton (clean rounded chin base)
     [152.5, chinBaseY - (isMale ? 8.2 : 7.6) + jawDrop * 0.20], // 13: taut sculpted submental plane cleanly clearing throat
     [gonialX, gonialY - 0.8],                                  // 14: gonion (clean mandibular corner below ear)
     [108.0 + jawBackX * 0.25, 199.5 + jawDrop * 0.18],         // 15: ascending ramus / mastoid seating directly onto nape
@@ -8253,11 +8253,11 @@ const Face: React.FC<FaceProps> = ({
   const nosePitchShiftY = -sinP * 30.0;
   const nosePitchScaleY = 1 - sinP * 0.22 + pitchDownT * 0.09;
 
-  const mouthYawShiftX = sinY * (25.0 + profileT * 16.5);
+  const mouthYawShiftX = sinY * (25.0 + profileT * 17.4);
   const mouthPitchShiftY = -sinP * 25.0;
   const mouthPitchScaleY = 1 - (1 - cosP) * 0.20;
 
-  const chinApexX = 150 + sinY * (24.6 + chinAdj * 5.2 + profileT * 12.0);
+  const chinApexX = 150 + sinY * (24.6 + chinAdj * 4.5 + profileT * 11.4);
   const chinPitchY = -sinP * 20.5 + chinDeltaY;
 
   const faceSurfaceShiftX = sinY * (15.2 + profileT * 12.0);
@@ -9712,7 +9712,7 @@ const Face: React.FC<FaceProps> = ({
       <g transform={`translate(150, ${pr.baseY})`} opacity={reliefAlpha.toFixed(3)}>
         <path
           d={noseCastShadowPath}
-          fill={`rgba(42, 16, 8, ${s(0.38 * yawTurnT * clamp(penumbraStrength, 0.55, 1.2))})`}
+          fill={`rgba(42, 16, 8, ${s(lerp(0.36, 0.24, profileT) * yawTurnT * clamp(penumbraStrength, 0.55, 1.2))})`}
         />
       </g>
     );
@@ -11588,11 +11588,11 @@ const Face: React.FC<FaceProps> = ({
                 <ellipse
                   cx={buccalX.toFixed(1)}
                   cy={(buccalY + 1.0).toFixed(1)}
-                  rx={isMale ? '23' : '20'}
-                  ry="29"
+                  rx={isMale ? '22' : '19'}
+                  ry="28"
                   transform={`rotate(${(-yawDir * 20).toFixed(1)} ${buccalX.toFixed(1)} ${(buccalY + 1.0).toFixed(1)})`}
                   fill={`url(#${uid}-cheekContour)`}
-                  opacity={clamp((isMale ? 0.80 : 0.56) * shadeMult * lerp(1.18, 0.60, backLit), 0.16, 0.96).toFixed(3)}
+                  opacity={clamp((isMale ? 0.68 : 0.44) * shadeMult * lerp(1.14, 0.58, backLit), 0.14, 0.88).toFixed(3)}
                 />
                 {/* Soft rear gonial/neck-junction shadow tucked strictly beneath the ear (never runs across front chin/cheek) */}
                 <ellipse
@@ -11602,63 +11602,63 @@ const Face: React.FC<FaceProps> = ({
                   ry="17"
                   transform={`rotate(${(-yawDir * 18).toFixed(1)} ${(pAnch[14][0] - yawDir * 4.0).toFixed(1)} ${(pAnch[14][1] + 5.0).toFixed(1)})`}
                   fill={`url(#${uid}-jawShade)`}
-                  opacity={clamp((isMale ? 0.82 : 0.58) * shadeMult * bottomShadowMult, 0.16, 0.96).toFixed(3)}
+                  opacity={clamp((isMale ? 0.74 : 0.50) * shadeMult * bottomShadowMult, 0.14, 0.88).toFixed(3)}
                 />
                 {/* Continuous sculpted zygomatic arch ridge sweeping from outer malar cheek back toward the upper ear */}
                 <ellipse
                   cx={zygomaMidX.toFixed(1)}
                   cy={zygomaMidY.toFixed(1)}
-                  rx="20"
-                  ry="7.5"
+                  rx="22"
+                  ry="8.5"
                   transform={`rotate(${(-yawDir * 14).toFixed(1)} ${zygomaMidX.toFixed(1)} ${zygomaMidY.toFixed(1)})`}
                   fill={`url(#${uid}-boneSpecularGlow)`}
-                  opacity={clamp((0.64 + cheekAdj * 0.18) * lerp(0.45, 1.15, Math.max(frontLit, backLit)), 0.14, 0.88).toFixed(3)}
+                  opacity={clamp((0.54 + cheekAdj * 0.14) * lerp(0.45, 1.12, Math.max(frontLit, backLit)), 0.12, 0.76).toFixed(3)}
                 />
                 {/* Delicate malar cheekbone top glow lifting the forward side-face plane out into 3D */}
                 <ellipse
-                  cx={(malarX + yawDir * 2.5).toFixed(1)}
-                  cy={(malarY - 2.0).toFixed(1)}
-                  rx="15"
-                  ry="9.5"
-                  transform={`rotate(${(-yawDir * 14).toFixed(1)} ${(malarX + yawDir * 2.5).toFixed(1)} ${(malarY - 2.0).toFixed(1)})`}
+                  cx={(malarX + yawDir * 1.5).toFixed(1)}
+                  cy={(malarY - 1.5).toFixed(1)}
+                  rx="17"
+                  ry="11"
+                  transform={`rotate(${(-yawDir * 14).toFixed(1)} ${(malarX + yawDir * 1.5).toFixed(1)} ${(malarY - 1.5).toFixed(1)})`}
                   fill={`url(#${uid}-cheekLight)`}
-                  opacity={clamp(0.72 * lerp(0.45, 1.15, Math.max(frontLit, backLit)), 0.14, 0.88).toFixed(3)}
+                  opacity={clamp(0.58 * lerp(0.45, 1.12, Math.max(frontLit, backLit)), 0.12, 0.74).toFixed(3)}
                 />
-                {/* Subtle feathered lip-barrel corner wrap shadow giving rounded volume around the mouth */}
+                {/* Subtle feathered lip-barrel corner wrap shadow blending mouth softly into cheek skin */}
                 <ellipse
                   cx={lipCornerX.toFixed(1)}
                   cy={lipCornerY.toFixed(1)}
-                  rx="9.5"
-                  ry="7.5"
+                  rx="11"
+                  ry="8.5"
                   fill={`url(#${uid}-cheekContour)`}
-                  opacity={clamp(0.42 * shadeMult, 0.08, 0.62).toFixed(3)}
+                  opacity={clamp(0.24 * shadeMult, 0.05, 0.38).toFixed(3)}
                 />
-                {/* Feathered mentolabial sulcus shadow carving lower lip cleanly away from the projecting chin */}
+                {/* Soft feathered mentolabial transition blending lower lip harmoniously into the chin */}
                 <ellipse
-                  cx={(pAnch[10][0] - yawDir * 1.5).toFixed(1)}
+                  cx={(pAnch[10][0] - yawDir * 1.8).toFixed(1)}
                   cy={pAnch[10][1].toFixed(1)}
-                  rx="12.5"
-                  ry="7.2"
+                  rx="13.5"
+                  ry="6.2"
                   fill={`url(#${uid}-chinSoftShade)`}
-                  opacity={clamp(0.76 * shadeMult, 0.16, 0.92).toFixed(3)}
+                  opacity={clamp(0.34 * shadeMult, 0.08, 0.50).toFixed(3)}
                 />
                 {/* Forehead/brow & chin apex grazing highlights when front side catches light */}
                 {frontLit > 0.18 && (
                   <>
                     <path
                       d={`M ${(pAnch[1][0] - yawDir * 3.0).toFixed(1)},${(pAnch[1][1] + 2.5).toFixed(1)} Q ${(pAnch[2][0] - yawDir * 2.6).toFixed(1)},${pAnch[2][1].toFixed(1)} ${(pAnch[3][0] - yawDir * 2.4).toFixed(1)},${(pAnch[3][1] - 1.5).toFixed(1)}`}
-                      stroke={`rgba(255, 248, 240, ${clamp(0.22 * frontLit, 0, 0.26).toFixed(3)})`}
+                      stroke={`rgba(255, 248, 240, ${clamp(0.20 * frontLit, 0, 0.24).toFixed(3)})`}
                       strokeWidth="2.8"
                       strokeLinecap="round"
                       fill="none"
                     />
                     <ellipse
-                      cx={(pAnch[11][0] - yawDir * 4.2).toFixed(1)}
+                      cx={(pAnch[11][0] - yawDir * 4.5).toFixed(1)}
                       cy={(pAnch[11][1] - 1.0).toFixed(1)}
-                      rx="9.5"
-                      ry="11.0"
+                      rx="10.5"
+                      ry="11.5"
                       fill={`url(#${uid}-boneSpecularGlow)`}
-                      opacity={clamp(0.68 * frontLit, 0.12, 0.80).toFixed(3)}
+                      opacity={clamp(0.48 * frontLit, 0.08, 0.62).toFixed(3)}
                     />
                   </>
                 )}
@@ -12799,11 +12799,11 @@ const Face: React.FC<FaceProps> = ({
             {/* Subtle 3D maxillary muzzle highlight lifting the upper lip & oral cylinder forward along the jawline */}
             {yawTurnT > 0.05 && (
               <ellipse
-                cx={(lipCenterBulge - yawDir * 4.2).toFixed(2)}
+                cx={(lipCenterBulge - yawDir * 3.6).toFixed(2)}
                 cy={(cupidDipY - 2.6).toFixed(2)}
-                rx={(mouthProjectedW * 0.34).toFixed(2)}
-                ry="6.8"
-                fill={`rgba(255, 248, 240, ${(0.12 * yawTurnT).toFixed(3)})`}
+                rx={(mouthProjectedW * 0.36).toFixed(2)}
+                ry="6.6"
+                fill={`rgba(255, 248, 240, ${(lerp(0.10, 0.06, profileT) * yawTurnT).toFixed(3)})`}
               />
             )}
             {/* Philtrum dimple & subtle near philtrum column highlight */}
@@ -12812,13 +12812,13 @@ const Face: React.FC<FaceProps> = ({
               cy={cupidDipY - 3.6}
               rx={mouthProjectedW * 0.085}
               ry="2.5"
-              fill={`rgba(62, 28, 18, ${clamp(0.11 * shadeMult, 0.03, 0.26).toFixed(3)})`}
+              fill={`rgba(62, 28, 18, ${clamp(0.11 * shadeMult * lerp(1, 0.45, profileT), 0.02, 0.24).toFixed(3)})`}
             />
             {yawTurnT > 0.06 && (
               <path
-                d={`M ${(lipCenterBulge - yawDir * 2.8).toFixed(2)},${(cupidDipY - 9.5).toFixed(2)} Q ${(lipCenterBulge - yawDir * 2.0).toFixed(2)},${(cupidDipY - 5.0).toFixed(2)} ${(lipCenterBulge - yawDir * 2.6).toFixed(2)},${(cupidPeakY - 0.8).toFixed(2)}`}
-                stroke={`rgba(255, 255, 255, ${(0.16 * yawTurnT).toFixed(3)})`}
-                strokeWidth="1.7"
+                d={`M ${(lipCenterBulge - yawDir * 2.4).toFixed(2)},${(cupidDipY - 9.0).toFixed(2)} Q ${(lipCenterBulge - yawDir * 1.8).toFixed(2)},${(cupidDipY - 4.8).toFixed(2)} ${(lipCenterBulge - yawDir * 2.2).toFixed(2)},${(cupidPeakY - 0.8).toFixed(2)}`}
+                stroke={`rgba(255, 255, 255, ${(lerp(0.14, 0.08, profileT) * yawTurnT).toFixed(3)})`}
+                strokeWidth="1.5"
                 strokeLinecap="round"
                 fill="none"
               />

@@ -615,32 +615,39 @@ const TalkShowStage: React.FC<TalkShowStageProps> = ({
     prefetchSpeakerRef.current = null;
   }, []);
 
-  const ensureAudioGraph = useCallback(async () => {
-    if (!audioCtxRef.current || audioCtxRef.current.state === 'closed') {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      const ctx = new AudioCtx();
-      audioCtxRef.current = ctx;
+  const ensureAudioGraph = useCallback(async (): Promise<AudioContext | null> => {
+    try {
+      if (!audioCtxRef.current || audioCtxRef.current.state === 'closed') {
+        const AudioCtx =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        if (!AudioCtx) return null;
+        const ctx = new AudioCtx();
+        audioCtxRef.current = ctx;
 
-      const hostAnalyser = ctx.createAnalyser();
-      hostAnalyser.fftSize = 256;
-      hostAnalyser.smoothingTimeConstant = 0.05;
-      hostAnalyser.connect(ctx.destination);
-      hostAnalyserRef.current = hostAnalyser;
+        const hostAnalyser = ctx.createAnalyser();
+        hostAnalyser.fftSize = 256;
+        hostAnalyser.smoothingTimeConstant = 0.05;
+        hostAnalyser.connect(ctx.destination);
+        hostAnalyserRef.current = hostAnalyser;
 
-      const guestAnalyser = ctx.createAnalyser();
-      guestAnalyser.fftSize = 256;
-      guestAnalyser.smoothingTimeConstant = 0.05;
-      guestAnalyser.connect(ctx.destination);
-      guestAnalyserRef.current = guestAnalyser;
+        const guestAnalyser = ctx.createAnalyser();
+        guestAnalyser.fftSize = 256;
+        guestAnalyser.smoothingTimeConstant = 0.05;
+        guestAnalyser.connect(ctx.destination);
+        guestAnalyserRef.current = guestAnalyser;
+      }
+
+      if (audioCtxRef.current.state === 'suspended') {
+        await Promise.race([
+          audioCtxRef.current.resume().catch(() => undefined),
+          new Promise((r) => setTimeout(r, 700)),
+        ]);
+      }
+      return audioCtxRef.current;
+    } catch {
+      return audioCtxRef.current;
     }
-
-    if (audioCtxRef.current.state === 'suspended') {
-      await Promise.race([
-        audioCtxRef.current.resume(),
-        new Promise((r) => setTimeout(r, 1200)),
-      ]);
-    }
-    return audioCtxRef.current;
   }, []);
 
   const stopAudioPlayback = useCallback(() => {
@@ -1030,7 +1037,7 @@ const TalkShowStage: React.FC<TalkShowStageProps> = ({
       }
       const targetAnalyser =
         speaker === 'host' ? hostAnalyserRef.current : guestAnalyserRef.current;
-      if (!targetAnalyser) return;
+      if (!ctx || !targetAnalyser) return;
 
       return new Promise<void>((resolve) => {
         if (
@@ -1167,39 +1174,59 @@ const TalkShowStage: React.FC<TalkShowStageProps> = ({
               : 'Zephyr'
             : guestVoice;
 
-      const turnRes = await fetch('/api/talkshow/turn', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal,
-        body: JSON.stringify({
-          topic: cfg.topic,
-          hostName: cfg.hostName,
-          hostTopic: cfg.hostTopic,
-          hostPersonality: hostPersonalityRef.current,
-          hostPersonalityNote: hostBioRef.current,
-          guestName: cfg.guestName,
-          guestTopic: cfg.guestTopic,
-          guestPersonality: guestPersonalityRef.current,
-          guestPersonalityNote: guestBioRef.current,
-          nextSpeaker: speaker,
-          voice: speakerVoice,
-          history: historySnapshot.slice(-14),
-          avoidSentences: extractClientAvoidSentences(historySnapshot),
-          userIntervention: intervention,
-          userFollowUp,
-          polemicLevel: curPolemic,
-          unpredictabilityLevel: curUnpred,
-          surpriseLevel: curSurprise,
-          persuasionLevel: curPersuasion,
-          originalityLevel: curOriginality,
-          regionId: cfg.regionId ?? 'sp-paulista',
-          speechLanguage: cfg.speechLanguage ?? 'pt-BR',
-          useTrendingExpressions: cfg.useTrendingExpressions !== false,
-          trendingExpressions: trendingExpressionsRef.current.map((e) => e.phrase).slice(0, 10),
-        }),
-      });
+      const turnCtrl = new AbortController();
+      const onParentTurnAbort = () => turnCtrl.abort();
+      signal.addEventListener('abort', onParentTurnAbort, { once: true });
+      const turnTimeoutId = setTimeout(() => turnCtrl.abort(), 18000);
+      let turnRes: Response;
+      try {
+        turnRes = await fetch('/api/talkshow/turn', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: turnCtrl.signal,
+          body: JSON.stringify({
+            topic: cfg.topic,
+            hostName: cfg.hostName,
+            hostTopic: cfg.hostTopic,
+            hostPersonality: hostPersonalityRef.current,
+            hostPersonalityNote: hostBioRef.current,
+            guestName: cfg.guestName,
+            guestTopic: cfg.guestTopic,
+            guestPersonality: guestPersonalityRef.current,
+            guestPersonalityNote: guestBioRef.current,
+            nextSpeaker: speaker,
+            voice: speakerVoice,
+            history: historySnapshot.slice(-14),
+            avoidSentences: extractClientAvoidSentences(historySnapshot),
+            userIntervention: intervention,
+            userFollowUp,
+            polemicLevel: curPolemic,
+            unpredictabilityLevel: curUnpred,
+            surpriseLevel: curSurprise,
+            persuasionLevel: curPersuasion,
+            originalityLevel: curOriginality,
+            regionId: cfg.regionId ?? 'sp-paulista',
+            speechLanguage: cfg.speechLanguage ?? 'pt-BR',
+            useTrendingExpressions: cfg.useTrendingExpressions !== false,
+            trendingExpressions: trendingExpressionsRef.current.map((e) => e.phrase).slice(0, 10),
+          }),
+        });
+      } catch (fetchErr) {
+        if (turnCtrl.signal.aborted && !signal.aborted) {
+          throw new Error('Tempo esgotado ao gerar a fala. Tente iniciar novamente.');
+        }
+        throw fetchErr;
+      } finally {
+        clearTimeout(turnTimeoutId);
+        signal.removeEventListener('abort', onParentTurnAbort);
+      }
 
-      const turnData = await turnRes.json();
+      let turnData: Record<string, any> = {};
+      try {
+        turnData = await turnRes.json();
+      } catch {
+        throw new Error('Resposta inválida do servidor ao gerar a fala.');
+      }
       if (!turnRes.ok || !turnData.text) {
         throw new Error(turnData.error || 'Não foi possível gerar a próxima fala.');
       }
@@ -1221,8 +1248,10 @@ const TalkShowStage: React.FC<TalkShowStageProps> = ({
       if (typeof turnData.audioBase64 === 'string' && turnData.audioBase64.length > 200 && !signal.aborted) {
         try {
           const ctx = await ensureAudioGraph();
-          const arrayBuf = base64ToArrayBuffer(turnData.audioBase64);
-          decodedBuffer = trimAudioBufferSilence(ctx, await ctx.decodeAudioData(arrayBuf.slice(0)));
+          if (ctx) {
+            const arrayBuf = base64ToArrayBuffer(turnData.audioBase64);
+            decodedBuffer = trimAudioBufferSilence(ctx, await ctx.decodeAudioData(arrayBuf.slice(0)));
+          }
         } catch {
           decodedBuffer = null;
         }
@@ -1259,8 +1288,10 @@ const TalkShowStage: React.FC<TalkShowStageProps> = ({
               const ttsData = await ttsRes.json();
               if (ttsData.audioBase64 && !signal.aborted && !ttsCtrl.signal.aborted) {
                 const ctx = await ensureAudioGraph();
-                const arrayBuf = base64ToArrayBuffer(ttsData.audioBase64);
-                return trimAudioBufferSilence(ctx, await ctx.decodeAudioData(arrayBuf.slice(0)));
+                if (ctx) {
+                  const arrayBuf = base64ToArrayBuffer(ttsData.audioBase64);
+                  return trimAudioBufferSilence(ctx, await ctx.decodeAudioData(arrayBuf.slice(0)));
+                }
               }
             }
           } catch {
@@ -1424,7 +1455,9 @@ const TalkShowStage: React.FC<TalkShowStageProps> = ({
         !intervention && userFollowUpTurnsRef.current === 1 ? lastUserRemarkRef.current : '';
 
       try {
-        await ensureAudioGraph();
+        // Show immediate feedback without blocking the turn fetch on AudioContext resume
+        setIsLoadingTurn(true);
+        void ensureAudioGraph();
         if (!isMountedRef.current || turnSessionRef.current !== mySession) return;
 
         let prepared: PreparedTurn | null = null;
@@ -1439,15 +1472,15 @@ const TalkShowStage: React.FC<TalkShowStageProps> = ({
           prefetchSpeakerRef.current = null;
           prefetchAbortRef.current = null;
 
-          let settledFast = false;
-          const loadGuard = setTimeout(() => {
-            if (!settledFast && isMountedRef.current && turnSessionRef.current === mySession) {
-              setIsLoadingTurn(true);
-            }
-          }, 120);
-          prepared = await pendingPromise;
-          settledFast = true;
-          clearTimeout(loadGuard);
+          let prefetchTimeoutId: ReturnType<typeof setTimeout> | null = null;
+          const prefetchResult = await Promise.race([
+            pendingPromise.catch(() => null),
+            new Promise<null>((resolve) => {
+              prefetchTimeoutId = setTimeout(() => resolve(null), 4500);
+            }),
+          ]);
+          if (prefetchTimeoutId) clearTimeout(prefetchTimeoutId);
+          prepared = prefetchResult;
 
           if (prepared) {
             const cleanPrefetch = deduplicateClientTurnText(prepared.turn.text, turnsRef.current);
@@ -1636,7 +1669,7 @@ const TalkShowStage: React.FC<TalkShowStageProps> = ({
           if (!isMountedRef.current || turnSessionRef.current !== mySession) return;
           const targetAnalyser =
             speaker === 'host' ? hostAnalyserRef.current : guestAnalyserRef.current;
-          if (targetAnalyser) {
+          if (ctx && targetAnalyser) {
             // Ensure zero residual audio from previous turn before opening stream
             stopAllAudioOnContext(ctx);
             clearAudioLipSyncTimeline(hostAnalyserRef.current);
@@ -1678,6 +1711,14 @@ const TalkShowStage: React.FC<TalkShowStageProps> = ({
             if (activeStreamRef.current === streamHandle) {
               activeStreamRef.current = null;
             }
+            if (isMountedRef.current && turnSessionRef.current === mySession) {
+              setActiveSpeaker(null);
+            }
+          } else {
+            // Fallback pacing if browser blocks Web Audio completely inside an iframe
+            setActiveSpeaker(speaker);
+            choreographTurnVisuals(speaker, rhythmCue, reactionCue, estimatedMs, updatedHistory.length);
+            await new Promise((r) => setTimeout(r, Math.min(estimatedMs, 6000)));
             if (isMountedRef.current && turnSessionRef.current === mySession) {
               setActiveSpeaker(null);
             }
@@ -1932,11 +1973,14 @@ const TalkShowStage: React.FC<TalkShowStageProps> = ({
       stopAudioPlayback();
     } else {
       stopAudioPlayback();
+      consecutiveErrorCountRef.current = 0;
+      setErrorMsg(null);
+      void ensureAudioGraph();
       isRunningRef.current = true;
       setIsRunning(true);
       void runNextTurn(true);
     }
-  }, [runNextTurn, stopAudioPlayback]);
+  }, [ensureAudioGraph, runNextTurn, stopAudioPlayback]);
 
   const handleStartIntenseDebate = useCallback(() => {
     const nextPersuasion = Math.max(talkCfgRef.current.persuasionLevel ?? 70, 85);
@@ -1955,20 +1999,26 @@ const TalkShowStage: React.FC<TalkShowStageProps> = ({
     invalidatePrefetch();
     if (!isRunningRef.current) {
       stopAudioPlayback();
+      consecutiveErrorCountRef.current = 0;
+      setErrorMsg(null);
+      void ensureAudioGraph();
       isRunningRef.current = true;
       setIsRunning(true);
       void runNextTurn(true);
     }
-  }, [invalidatePrefetch, onUpdateTalkShow, runNextTurn, stopAudioPlayback]);
+  }, [ensureAudioGraph, invalidatePrefetch, onUpdateTalkShow, runNextTurn, stopAudioPlayback]);
 
   const handleSingleTurn = useCallback(() => {
     if (isFetchingTurnRef.current || isLoadingTurn || activeSpeaker) return;
     stopAudioPlayback();
+    consecutiveErrorCountRef.current = 0;
+    setErrorMsg(null);
+    void ensureAudioGraph();
     isFetchingTurnRef.current = true;
     isRunningRef.current = false;
     setIsRunning(false);
     void runNextTurn(false);
-  }, [activeSpeaker, isLoadingTurn, runNextTurn, stopAudioPlayback]);
+  }, [activeSpeaker, ensureAudioGraph, isLoadingTurn, runNextTurn, stopAudioPlayback]);
 
   const handleCloseDebatePanel = useCallback(() => {
     setShowDebatePanel(false);
