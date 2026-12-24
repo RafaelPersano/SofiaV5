@@ -118,7 +118,7 @@ export const GESTURE_SHOWCASE_ORDER: { kind: GestureChoreographyKind; label: str
   { kind: 'heart_chest', label: 'Mão no coração' },
 ];
 
-export type HandRenderMode = 'standard' | 'cupped-side' | 'cupped-tray';
+export type HandRenderMode = 'standard' | 'cupped-side' | 'cupped-tray' | 'dumbbell-grip';
 
 export interface SingleHandState {
   x: number;
@@ -205,6 +205,8 @@ interface HandGesturesProps {
   shoulderBreathY?: number;
   shoulderBreathScale?: number;
   shoulderTilt?: number;
+  sportsDumbbellsActive?: boolean;
+  sportsDumbbellScale?: number;
 }
 
 const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
@@ -424,6 +426,8 @@ interface SingleHandSvgProps {
   shoulderBreathY: number;
   shoulderBreathScale: number;
   shoulderTilt: number;
+  sportsDumbbellsActive?: boolean;
+  sportsDumbbellScale?: number;
 }
 
 const SingleHandSvg: React.FC<SingleHandSvgProps> = ({
@@ -452,6 +456,8 @@ const SingleHandSvg: React.FC<SingleHandSvgProps> = ({
   shoulderBreathY,
   shoulderBreathScale,
   shoulderTilt,
+  sportsDumbbellsActive = false,
+  sportsDumbbellScale = 1,
 }) => {
   if (state.opacity <= 0.02) return null;
 
@@ -459,7 +465,8 @@ const SingleHandSvg: React.FC<SingleHandSvgProps> = ({
   // Noticeably larger, broader masculine gesturing hands vs slender feminine hands
   const genderScaleX = isMale ? 1.19 : 0.94;
   const genderScaleY = isMale ? 1.17 : 0.96;
-  const isStandardHand = (state.handMode ?? 'standard') === 'standard';
+  const isDumbbellHand = state.handMode === 'dumbbell-grip';
+  const isStandardHand = (state.handMode ?? 'standard') === 'standard' || isDumbbellHand;
 
   const clampedYaw = clamp(torsoYaw, -80, 80);
   const yawRad = (clampedYaw * Math.PI) / 180;
@@ -495,13 +502,15 @@ const SingleHandSvg: React.FC<SingleHandSvgProps> = ({
   const flipSmooth = isStandardHand ? 0.38 + 0.62 * (flipBand * flipBand * (3 - 2 * flipBand)) : 1;
 
   // Subtle 3D foreshortening when a raised standard open hand gently twists at the wrist
-  const wristTurnSquash = isStandardHand
-    ? 1 - Math.min(0.14, Math.abs(state.wristWave) * 0.0085)
-    : 1;
+  const wristTurnSquash =
+    isStandardHand && !isDumbbellHand
+      ? 1 - Math.min(0.14, Math.abs(state.wristWave) * 0.0085)
+      : 1;
   // Natural 3/4 forearm-axis twist (used by "deixa eu falar" so palm & thumb gripping 3 fingers stay readable while twisted sideways)
-  const axialSquash = isStandardHand
-    ? 1 - clamp(state.axialTurn ?? 0, 0, 1) * 0.28
-    : 1;
+  const axialSquash =
+    isStandardHand && !isDumbbellHand
+      ? 1 - clamp(state.axialTurn ?? 0, 0, 1) * 0.28
+      : 1;
   const sx = state.scale * genderScaleX * wristTurnSquash * axialSquash * flipSmooth * mirrorX;
   const sy = state.scale * genderScaleY;
   const gradId = `${uid}-handShade-${side}`;
@@ -672,7 +681,7 @@ const SingleHandSvg: React.FC<SingleHandSvgProps> = ({
   let wristDeviation = rawWorldHandAngle - forearmAngleDeg;
   while (wristDeviation > 180) wristDeviation -= 360;
   while (wristDeviation < -180) wristDeviation += 360;
-  const clampedDeviation = clamp(wristDeviation, -46, 46);
+  const clampedDeviation = clamp(wristDeviation, isDumbbellHand ? -18 : -46, isDumbbellHand ? 18 : 46);
   const clampedWristWave = (forearmAngleDeg + clampedDeviation - state.rotate) * mirrorX;
 
   // Sculpted organic palm path matching all 4 knuckle anchors smoothly with anatomical wrist heel taper & dorsal fullness
@@ -1074,6 +1083,327 @@ const SingleHandSvg: React.FC<SingleHandSvgProps> = ({
               opacity="0.60"
             />
           </g>
+        ) : state.handMode === 'dumbbell-grip' ? (
+          (() => {
+            const dbBaseScale = clamp(sportsDumbbellScale * 0.90, 0.78, 1.24);
+            // Keep hex plates solid & volumetric even during the brief bicep-curl supination flip
+            const dbCompX = (0.74 + 0.26 * flipSmooth) / Math.max(0.38, flipSmooth);
+            const showDbBar = sportsDumbbellsActive;
+            const isDorsalGrip = backView >= 0.5;
+            const renderDumbbellBar = () => (
+              <g transform={`translate(0 -15.5) scale(${(dbBaseScale * dbCompX).toFixed(3)} ${dbBaseScale.toFixed(3)})`}>
+                {/* Soft directional shadow behind dumbbell */}
+                <g transform={`translate(${(shadowDx * 0.42).toFixed(2)}, ${(shadowDy * 0.50).toFixed(2)})`} opacity="0.34">
+                  <polygon points="-38.5,-8.0 -34.0,-12.4 -22.2,-12.4 -18.2,-8.0 -18.2,8.0 -22.2,12.4 -34.0,12.4 -38.5,8.0" fill={castShadowColor} />
+                  <polygon points="18.2,-8.0 22.2,-12.4 34.0,-12.4 38.5,-8.0 38.5,8.0 34.0,12.4 22.2,12.4 18.2,8.0" fill={castShadowColor} />
+                  <rect x="-20" y="-3.4" width="40" height="6.8" rx="2.4" fill={castShadowColor} />
+                </g>
+
+                {/* Rear 3D chamfer depth on rubber hex plates */}
+                <polygon points="-39.8,-7.0 -35.0,-12.0 -22.8,-12.0 -18.6,-7.0 -18.6,8.4 -22.8,13.2 -35.0,13.2 -39.8,8.4" fill="#020617" opacity="0.82" />
+                <polygon points="18.6,-7.0 22.8,-12.0 35.0,-12.0 39.8,-7.0 39.8,8.4 35.0,13.2 22.8,13.2 18.6,8.4" fill="#020617" opacity="0.82" />
+
+                {/* Knurled brushed-steel handle shaft */}
+                <rect x="-21.5" y="-3.5" width="43" height="7.0" rx="2.6" fill={`url(#${uid}-dbShaftGrad)`} stroke="#0F172A" strokeWidth="0.95" />
+                <line x1="-18.5" y1="-1.5" x2="18.5" y2="-1.5" stroke="#F1F5F9" strokeWidth="1.05" opacity="0.72" />
+                {/* Subtle knurling ring grooves on exposed shaft collars */}
+                <path
+                  d="M -17.2,-2.9 L -17.2,2.9 M -15.2,-2.9 L -15.2,2.9 M 15.2,-2.9 L 15.2,2.9 M 17.2,-2.9 L 17.2,2.9"
+                  stroke="#334155"
+                  strokeWidth="0.65"
+                  opacity="0.72"
+                />
+
+                {/* Left beveled rubber hex plate + matte recessed face + anodized teal collar */}
+                <polygon points="-38.2,-7.6 -33.6,-12.2 -22.0,-12.2 -18.0,-7.6 -18.0,7.6 -22.0,12.2 -33.6,12.2 -38.2,7.6" fill={`url(#${uid}-dbPlateGrad)`} stroke="#475569" strokeWidth="0.95" />
+                <polygon points="-34.8,-5.8 -31.8,-8.8 -24.0,-8.8 -21.4,-5.8 -21.4,5.8 -24.0,8.8 -31.8,8.8 -34.8,5.8" fill={`url(#${uid}-dbPlateFace)`} stroke="#020617" strokeWidth="0.75" opacity="0.96" />
+                <rect x="-20.4" y="-9.6" width="3.1" height="19.2" rx="1.15" fill="#14B8A6" stroke="#0F766E" strokeWidth="0.55" />
+                <line x1="-33.2" y1="-10.6" x2="-22.6" y2="-10.6" stroke="#94A3B8" strokeWidth="1.15" strokeLinecap="round" opacity="0.70" />
+                <line x1="-33.2" y1="10.4" x2="-22.6" y2="10.4" stroke="#020617" strokeWidth="1.1" strokeLinecap="round" opacity="0.75" />
+
+                {/* Right beveled rubber hex plate + matte recessed face + anodized teal collar */}
+                <polygon points="18.0,-7.6 22.0,-12.2 33.6,-12.2 38.2,-7.6 38.2,7.6 33.6,12.2 22.0,12.2 18.0,7.6" fill={`url(#${uid}-dbPlateGrad)`} stroke="#475569" strokeWidth="0.95" />
+                <polygon points="21.4,-5.8 24.0,-8.8 31.8,-8.8 34.8,-5.8 34.8,5.8 31.8,8.8 24.0,8.8 21.4,5.8" fill={`url(#${uid}-dbPlateFace)`} stroke="#020617" strokeWidth="0.75" opacity="0.96" />
+                <rect x="17.3" y="-9.6" width="3.1" height="19.2" rx="1.15" fill="#14B8A6" stroke="#0F766E" strokeWidth="0.55" />
+                <line x1="22.6" y1="-10.6" x2="33.2" y2="-10.6" stroke="#94A3B8" strokeWidth="1.15" strokeLinecap="round" opacity="0.70" />
+                <line x1="22.6" y1="10.4" x2="33.2" y2="10.4" stroke="#020617" strokeWidth="1.1" strokeLinecap="round" opacity="0.75" />
+
+                {/* Subtle edge shadow where fist meets exposed chrome shaft */}
+                <ellipse cx="-14.6" cy="0.2" rx="1.8" ry="3.6" fill="#020617" opacity="0.32" />
+                <ellipse cx="14.6" cy="0.2" rx="1.8" ry="3.6" fill="#020617" opacity="0.32" />
+              </g>
+            );
+
+            if (isDorsalGrip) {
+              /* DORSAL (KNUCKLE-FACING) DUMBBELL GRIP: lateral-raise, front-raise, bottom of bicep-curl */
+              const dorsalBackPath =
+                'M -9.2,2.4 C -13.0,-3.2 -15.0,-10.2 -13.8,-19.8 C -12.8,-22.8 -8.8,-23.8 -3.4,-24.2 C 2.0,-24.5 7.4,-23.4 12.2,-20.6 C 14.2,-18.8 14.8,-11.0 13.0,-3.4 C 11.8,0.4 10.6,1.6 9.0,2.4 Q 0,4.2 -9.2,2.4 Z';
+              return (
+                <g>
+                  {/* Soft cast shadow behind dorsal fist */}
+                  <path
+                    d={dorsalBackPath}
+                    fill={castShadowColor}
+                    transform={`translate(${(shadowDx * 0.7).toFixed(2)}, ${(shadowDy * 0.7).toFixed(2)})`}
+                    opacity="0.44"
+                  />
+                  {/* Tucked fingertips peeking slightly behind the distal edge of the steel handle */}
+                  <g>
+                    {[
+                      { x: -9.8, w: 3.1, y: -22.2 },
+                      { x: -3.4, w: 3.25, y: -23.0 },
+                      { x: 3.2, w: 3.1, y: -22.6 },
+                      { x: 9.2, w: 2.65, y: -21.2 },
+                    ].map((fg, i) => (
+                      <ellipse
+                        key={`dtip-${i}`}
+                        cx={fg.x}
+                        cy={fg.y}
+                        rx={fg.w}
+                        ry="2.6"
+                        fill={skinColor}
+                        stroke={rimOutline}
+                        strokeWidth="0.65"
+                      />
+                    ))}
+                  </g>
+
+                  {/* MIDDLE: 3D Rubber Hex Dumbbell passing cleanly straight through the fist */}
+                  {showDbBar && renderDumbbellBar()}
+
+                  {/* FRONT: Continuous wrist -> dorsum -> 4 sculpted knuckles gripping the handle */}
+                  <path d={dorsalBackPath} fill={skinColor} stroke={rimOutline} strokeWidth="0.72" />
+                  <path d={dorsalBackPath} fill={`url(#${gradId})`} />
+                  <path d={dorsalBackPath} fill={`url(#${palmVolId})`} />
+
+                  {/* Subtle radial thumb base wrapping snugly below the left edge of the bar */}
+                  <path
+                    d="M -11.4,-1.8 C -15.4,-5.4 -16.2,-11.4 -13.6,-15.8 C -12.6,-17.4 -10.8,-17.0 -10.6,-14.8 C -10.4,-10.8 -10.2,-6.0 -9.0,-1.8 Z"
+                    fill={skinColor}
+                    stroke={rimOutline}
+                    strokeWidth="0.70"
+                  />
+                  <path
+                    d="M -11.4,-1.8 C -15.4,-5.4 -16.2,-11.4 -13.6,-15.8 C -12.6,-17.4 -10.8,-17.0 -10.6,-14.8 C -10.4,-10.8 -10.2,-6.0 -9.0,-1.8 Z"
+                    fill={`url(#${fingerGradId})`}
+                  />
+                  <path
+                    d="M -13.8,-12.8 Q -13.8,-8.8 -12.0,-4.8"
+                    stroke={ridgeHighlight}
+                    strokeWidth="1.05"
+                    strokeLinecap="round"
+                    fill="none"
+                  />
+
+                  {/* Wrapped dorsal finger ridges over the top of the handle */}
+                  {[
+                    { x0: -12.8, x1: -6.8, yTop: -23.0, yBot: -13.6, kx: -9.8, ky: -19.8 },
+                    { x0: -6.5, x1: 0.1, yTop: -24.0, yBot: -13.8, kx: -3.2, ky: -20.6 },
+                    { x0: 0.3, x1: 6.6, yTop: -23.6, yBot: -13.8, kx: 3.4, ky: -20.2 },
+                    { x0: 6.8, x1: 12.6, yTop: -21.8, yBot: -13.4, kx: 9.7, ky: -18.8 },
+                  ].map((f, i) => (
+                    <g key={`dkn-${i}`}>
+                      <path
+                        d={`M ${f.x0},${f.yBot} C ${f.x0 - 0.3},${f.yTop + 2.4} ${f.x0 + 0.6},${f.yTop} ${(f.x0 + f.x1) * 0.5},${f.yTop} C ${f.x1 - 0.6},${f.yTop} ${f.x1 + 0.3},${f.yTop + 2.4} ${f.x1},${f.yBot} C ${(f.x1 + f.x0) * 0.5},${f.yBot + 1.2} ${(f.x1 + f.x0) * 0.5},${f.yBot + 1.2} ${f.x0},${f.yBot} Z`}
+                        fill={skinColor}
+                        stroke={rimOutline}
+                        strokeWidth="0.62"
+                        strokeLinejoin="round"
+                      />
+                      <path
+                        d={`M ${f.x0},${f.yBot} C ${f.x0 - 0.3},${f.yTop + 2.4} ${f.x0 + 0.6},${f.yTop} ${(f.x0 + f.x1) * 0.5},${f.yTop} C ${f.x1 - 0.6},${f.yTop} ${f.x1 + 0.3},${f.yTop + 2.4} ${f.x1},${f.yBot} Z`}
+                        fill={`url(#${fingerGradId})`}
+                      />
+                      <ellipse cx={f.kx} cy={f.ky} rx="2.35" ry="1.45" fill={padHighlight} opacity="0.72" />
+                      <path
+                        d={`M ${f.x0 + 1.0},${f.yTop + 1.8} Q ${f.kx},${f.yTop + 0.9} ${f.x1 - 1.0},${f.yTop + 1.8}`}
+                        stroke={softCreaseStroke}
+                        strokeWidth="0.75"
+                        strokeLinecap="round"
+                        fill="none"
+                      />
+                    </g>
+                  ))}
+
+                  {/* Extensor tendon highlights & subtle valley AO on back of hand */}
+                  <path
+                    d="M -7.6,-15.0 C -6.8,-9.2 -5.8,-4.5 -4.8,-0.2 M -1.2,-15.6 C -0.9,-9.4 -0.6,-4.4 -0.4,0.2 M 5.2,-15.2 C 4.8,-9.2 4.2,-4.4 3.6,-0.2"
+                    stroke="rgba(255, 250, 245, 0.25)"
+                    strokeWidth="1.25"
+                    strokeLinecap="round"
+                    fill="none"
+                  />
+                  <path
+                    d="M -4.2,-14.6 C -3.8,-9.2 -3.2,-4.8 -2.8,-1.0 M 2.4,-14.6 C 2.1,-9.2 1.8,-4.8 1.4,-1.0 M 8.0,-13.6 C 7.6,-8.6 7.0,-4.6 6.2,-1.2"
+                    stroke={aoBetweenFingers}
+                    strokeWidth="1.05"
+                    strokeLinecap="round"
+                    fill="none"
+                    opacity="0.50"
+                  />
+                  {/* Subtle grip contact shadow directly under the wrapped knuckles */}
+                  <path
+                    d="M -13.0,-12.8 Q 0,-11.0 13.0,-12.8"
+                    stroke={foldShadowColor}
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                    fill="none"
+                    opacity="0.28"
+                  />
+                </g>
+              );
+            }
+
+            /* PALM-FACING DUMBBELL GRIP: overhead-press, dumbbell-squat, top of bicep-curl */
+            const palmCradlePath =
+              'M -9.2,2.4 C -13.0,-3.0 -14.8,-9.6 -14.2,-16.8 C -13.6,-20.6 -9.4,-22.4 0.0,-22.4 C 9.4,-22.4 13.6,-20.6 14.2,-16.8 C 14.8,-9.6 13.0,-3.0 9.0,2.4 Q 0,4.2 -9.2,2.4 Z';
+            return (
+              <g>
+                {/* Soft cast shadow behind palm & lower wrist */}
+                <path
+                  d={palmCradlePath}
+                  fill={castShadowColor}
+                  transform={`translate(${(shadowDx * 0.65).toFixed(2)}, ${(shadowDy * 0.65).toFixed(2)})`}
+                  opacity="0.44"
+                />
+
+                {/* BACK: Seamless anatomical palm cradle connected directly to wrist */}
+                <path d={palmCradlePath} fill={skinColor} stroke={rimOutline} strokeWidth="0.72" />
+                <path d={palmCradlePath} fill={`url(#${gradId})`} />
+                <path d={palmCradlePath} fill={`url(#${palmVolId})`} />
+                {/* Warm lower hypothenar & thenar mounds + palmar heel crease */}
+                <ellipse cx="8.6" cy="-7.6" rx="3.8" ry="5.6" transform="rotate(12 8.6 -7.6)" fill={padHighlight} opacity="0.62" />
+                <ellipse cx="-7.8" cy="-6.2" rx="4.6" ry="5.6" transform="rotate(-16 -7.8 -6.2)" fill={padHighlight} opacity="0.68" />
+                <path
+                  d="M -11.8,-11.0 Q 0,-9.2 12.2,-11.2"
+                  stroke={foldShadowColor}
+                  strokeWidth="2.1"
+                  strokeLinecap="round"
+                  fill="none"
+                  opacity="0.42"
+                />
+
+                {/* MIDDLE: 3D Rubber Hex Dumbbell seated inside the palm cradle */}
+                {showDbBar && renderDumbbellBar()}
+
+                {/* Soft contact shadow cast by curled fingers onto bottom rim of steel bar */}
+                <ellipse cx="0" cy="-10.6" rx="12.2" ry="2.2" fill={foldShadowColor} opacity="0.46" />
+
+                {/* FRONT: 4 sculpted tapered curved fingers wrapping tightly down over the steel handle */}
+                <g>
+                  {[
+                    { x0: -13.0, x1: -6.7, yTop: -24.4, yBot: -10.8, mx: -9.85 },
+                    { x0: -6.4, x1: 0.3, yTop: -25.8, yBot: -9.8, mx: -3.05 },
+                    { x0: 0.6, x1: 7.0, yTop: -25.1, yBot: -10.2, mx: 3.80 },
+                    { x0: 7.3, x1: 12.8, yTop: -22.8, yBot: -11.6, mx: 10.05 },
+                  ].map((f, i) => (
+                    <g key={`pfg-${i}`}>
+                      {/* Outer curved finger silhouette */}
+                      <path
+                        d={`M ${f.x0},${f.yBot + 0.2} C ${f.x0 - 0.5},${f.yTop + 4.8} ${f.x0 + 0.2},${f.yTop} ${f.mx},${f.yTop} C ${f.x1 - 0.2},${f.yTop} ${f.x1 + 0.5},${f.yTop + 4.8} ${f.x1},${f.yBot + 0.2} C ${f.x1 - 0.4},${f.yBot + 2.4} ${f.x0 + 0.4},${f.yBot + 2.4} ${f.x0},${f.yBot + 0.2} Z`}
+                        fill={skinColor}
+                        stroke={rimOutline}
+                        strokeWidth="0.72"
+                        strokeLinejoin="round"
+                      />
+                      {/* Cylindrical finger volume + world-light shading */}
+                      <path
+                        d={`M ${f.x0},${f.yBot + 0.2} C ${f.x0 - 0.5},${f.yTop + 4.8} ${f.x0 + 0.2},${f.yTop} ${f.mx},${f.yTop} C ${f.x1 - 0.2},${f.yTop} ${f.x1 + 0.5},${f.yTop + 4.8} ${f.x1},${f.yBot + 0.2} C ${f.x1 - 0.4},${f.yBot + 2.4} ${f.x0 + 0.4},${f.yBot + 2.4} ${f.x0},${f.yBot + 0.2} Z`}
+                        fill={`url(#${fingerGradId})`}
+                      />
+                      <path
+                        d={`M ${f.x0},${f.yBot + 0.2} C ${f.x0 - 0.5},${f.yTop + 4.8} ${f.x0 + 0.2},${f.yTop} ${f.mx},${f.yTop} C ${f.x1 - 0.2},${f.yTop} ${f.x1 + 0.5},${f.yTop + 4.8} ${f.x1},${f.yBot + 0.2} C ${f.x1 - 0.4},${f.yBot + 2.4} ${f.x0 + 0.4},${f.yBot + 2.4} ${f.x0},${f.yBot + 0.2} Z`}
+                        fill={`url(#${gradId})`}
+                        opacity="0.54"
+                      />
+                      {/* Soft upper PIP knuckle dome highlight */}
+                      <ellipse cx={f.mx} cy={f.yTop + 3.2} rx={(f.x1 - f.x0) * 0.36} ry="1.8" fill={padHighlight} opacity="0.82" />
+                      {/* Cylindrical highlight ridge */}
+                      <path
+                        d={`M ${(f.mx + cylHighlightOffset * 0.65).toFixed(2)},${(f.yTop + 3.4).toFixed(2)} L ${(f.mx + cylHighlightOffset * 0.55).toFixed(2)},${(f.yBot - 1.6).toFixed(2)}`}
+                        stroke={ridgeHighlight}
+                        strokeWidth="1.1"
+                        strokeLinecap="round"
+                        fill="none"
+                      />
+                      {/* DIP joint crease partway down curled finger */}
+                      <path
+                        d={`M ${(f.x0 + 1.0).toFixed(2)},${(f.yBot - 4.4).toFixed(2)} Q ${f.mx.toFixed(2)},${(f.yBot - 3.2).toFixed(2)} ${(f.x1 - 1.0).toFixed(2)},${(f.yBot - 4.4).toFixed(2)}`}
+                        stroke={softCreaseStroke}
+                        strokeWidth="0.82"
+                        strokeLinecap="round"
+                        fill="none"
+                      />
+                      {/* Subtle rounded fingertip pad/nail cue at bottom rim */}
+                      <ellipse
+                        cx={f.mx}
+                        cy={f.yBot - 0.2}
+                        rx={(f.x1 - f.x0) * 0.28}
+                        ry="1.25"
+                        fill={nailFill}
+                        stroke={nailRim}
+                        strokeWidth="0.42"
+                        opacity="0.72"
+                      />
+                    </g>
+                  ))}
+
+                  {/* Continuous radial thenar mound & locking 2-segment opposing thumb wrapping over index/middle */}
+                  <g>
+                    {/* Soft cast shadow beneath locking thumb onto curled index & middle fingers */}
+                    <path
+                      d="M -13.0,-1.8 C -14.8,-6.2 -13.6,-11.0 -9.6,-12.8 C -6.4,-14.0 -2.6,-13.4 -0.4,-11.6 C 1.2,-10.2 0.6,-7.6 -1.4,-6.8 C -4.6,-5.6 -7.6,-6.2 -9.4,-5.0 C -10.8,-3.8 -11.4,-2.4 -12.0,-1.2 Z"
+                      fill={foldShadowColor}
+                      transform="translate(0.7, 1.5)"
+                      opacity="0.52"
+                    />
+                    <path
+                      d="M -12.8,-2.0 C -14.8,-6.4 -13.8,-11.4 -9.8,-13.0 C -6.4,-14.2 -2.6,-13.6 -0.2,-11.8 C 1.4,-10.4 0.8,-7.8 -1.2,-7.0 C -4.6,-5.8 -7.8,-6.4 -9.6,-5.2 C -10.8,-4.2 -11.0,-2.6 -11.0,-1.0 Z"
+                      fill={skinColor}
+                      stroke={rimOutline}
+                      strokeWidth="0.76"
+                      strokeLinejoin="round"
+                    />
+                    <path
+                      d="M -12.8,-2.0 C -14.8,-6.4 -13.8,-11.4 -9.8,-13.0 C -6.4,-14.2 -2.6,-13.6 -0.2,-11.8 C 1.4,-10.4 0.8,-7.8 -1.2,-7.0 C -4.6,-5.8 -7.8,-6.4 -9.6,-5.2 C -10.8,-4.2 -11.0,-2.6 -11.0,-1.0 Z"
+                      fill={`url(#${fingerGradId})`}
+                    />
+                    <path
+                      d="M -12.8,-2.0 C -14.8,-6.4 -13.8,-11.4 -9.8,-13.0 C -6.4,-14.2 -2.6,-13.6 -0.2,-11.8 C 1.4,-10.4 0.8,-7.8 -1.2,-7.0 C -4.6,-5.8 -7.8,-6.4 -9.6,-5.2 C -10.8,-4.2 -11.0,-2.6 -11.0,-1.0 Z"
+                      fill={`url(#${gradId})`}
+                      opacity="0.50"
+                    />
+                    {/* Warm specular ridge & IP crease on locking thumb */}
+                    <path
+                      d="M -11.4,-6.8 Q -8.4,-11.6 -2.4,-11.0"
+                      stroke={ridgeHighlight}
+                      strokeWidth="1.2"
+                      strokeLinecap="round"
+                      fill="none"
+                    />
+                    <path
+                      d="M -8.0,-11.6 Q -7.2,-9.2 -8.2,-7.0"
+                      stroke={creaseStroke}
+                      strokeWidth="0.88"
+                      strokeLinecap="round"
+                      fill="none"
+                      opacity="0.68"
+                    />
+                    <ellipse cx="-2.0" cy="-9.6" rx="2.0" ry="1.5" transform="rotate(-12 -2.0 -9.6)" fill={nailFill} stroke={nailRim} strokeWidth="0.42" opacity="0.72" />
+                    {/* Seamless lower thenar muscle web blending into wrist heel */}
+                    <path
+                      d="M -10.8,-2.6 Q -8.0,-4.4 -6.0,-6.6"
+                      stroke={creaseStroke}
+                      strokeWidth="0.85"
+                      strokeLinecap="round"
+                      fill="none"
+                      opacity="0.48"
+                    />
+                  </g>
+                </g>
+              </g>
+            );
+          })()
         ) : (
           <>
         {/* Layer 1: Lightweight soft 2-pass vector cast shadow separating the hand cleanly from face/hair/body */}
@@ -1495,6 +1825,8 @@ export const HandGestures: React.FC<HandGesturesProps> = ({
   shoulderBreathY = 0,
   shoulderBreathScale = 1,
   shoulderTilt = 0,
+  sportsDumbbellsActive = false,
+  sportsDumbbellScale = 1,
 }) => {
   const hasVisibleHand = hands.left.opacity > 0.02 || hands.right.opacity > 0.02;
 
@@ -1593,6 +1925,23 @@ export const HandGestures: React.FC<HandGesturesProps> = ({
           <stop offset="44%" stopColor="#B87A5C" stopOpacity={midAlpha} />
           <stop offset="100%" stopColor="#34130A" stopOpacity={shAlpha} />
         </linearGradient>
+
+        {/* Brushed chrome shaft & matte rubber hex plate gradients for dumbbell-grip mode */}
+        <linearGradient id={`${uid}-dbShaftGrad`} x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stopColor="#475569" />
+          <stop offset="30%" stopColor="#E2E8F0" />
+          <stop offset="62%" stopColor="#94A3B8" />
+          <stop offset="100%" stopColor="#1E293B" />
+        </linearGradient>
+        <linearGradient id={`${uid}-dbPlateGrad`} x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#334155" />
+          <stop offset="48%" stopColor="#0F172A" />
+          <stop offset="100%" stopColor="#020617" />
+        </linearGradient>
+        <linearGradient id={`${uid}-dbPlateFace`} x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stopColor="#1E293B" />
+          <stop offset="100%" stopColor="#090F1D" />
+        </linearGradient>
       </defs>
 
       {(torsoYaw > 0 ? (['right', 'left'] as const) : (['left', 'right'] as const)).map((sideKey) => (
@@ -1623,6 +1972,8 @@ export const HandGestures: React.FC<HandGesturesProps> = ({
           shoulderBreathY={shoulderBreathY}
           shoulderBreathScale={shoulderBreathScale}
           shoulderTilt={shoulderTilt}
+          sportsDumbbellsActive={sportsDumbbellsActive}
+          sportsDumbbellScale={sportsDumbbellScale}
         />
       ))}
     </g>

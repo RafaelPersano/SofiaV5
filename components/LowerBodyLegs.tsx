@@ -1944,11 +1944,19 @@ const LowerBodyLegsInner: React.FC<LowerBodyLegsProps> = ({
               opacity={(Math.abs(lx) * 0.22 * shadowStrength).toFixed(3)}
             />
           )}
-          {/* Subtle lit-side rim highlight (identical userSpaceOnUse across pelvis & legs) */}
+          {/* Studio contour rim light along legs so dark leggings/shorts read clearly against dark backdrop */}
           <path
             d={fullPath}
             fill={`url(#${uid}-legRimHighlight)`}
-            opacity={0.18 * lightBoost}
+            opacity={clamp(0.46 * lightBoost, 0.34, 0.72)}
+          />
+          <path
+            d={fullPath}
+            fill="none"
+            stroke="rgba(186,230,253,0.34)"
+            strokeWidth="1.6"
+            strokeLinejoin="round"
+            pointerEvents="none"
           />
         </g>
 
@@ -2030,9 +2038,10 @@ const LowerBodyLegsInner: React.FC<LowerBodyLegsProps> = ({
           x2={bGradX2}
           y2={bandTopY.toFixed(1)}
         >
-          <stop offset="0%" stopColor="#FFF7ED" stopOpacity="0.72" />
-          <stop offset="22%" stopColor="#FFFFFF" stopOpacity="0.12" />
-          <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
+          <stop offset="0%" stopColor="#E0F2FE" stopOpacity="0.88" />
+          <stop offset="28%" stopColor="#FFFFFF" stopOpacity="0.18" />
+          <stop offset="76%" stopColor="#FFFFFF" stopOpacity="0" />
+          <stop offset="100%" stopColor="#99F6E4" stopOpacity="0.48" />
         </linearGradient>
 
         {/* Punk new-wave delicate fishnet pattern */}
@@ -2149,7 +2158,15 @@ const LowerBodyLegsInner: React.FC<LowerBodyLegsProps> = ({
               <path
                 d={unifiedShortsPath}
                 fill={`url(#${uid}-legRimHighlight)`}
-                opacity={0.18 * lightBoost}
+                opacity={clamp(0.46 * lightBoost, 0.34, 0.72)}
+              />
+              <path
+                d={unifiedShortsPath}
+                fill="none"
+                stroke="rgba(186,230,253,0.32)"
+                strokeWidth="1.5"
+                strokeLinejoin="round"
+                pointerEvents="none"
               />
             </g>
           ) : (
@@ -2197,7 +2214,15 @@ const LowerBodyLegsInner: React.FC<LowerBodyLegsProps> = ({
               <path
                 d={pelvisBlockPath}
                 fill={`url(#${uid}-legRimHighlight)`}
-                opacity={0.18 * lightBoost}
+                opacity={clamp(0.46 * lightBoost, 0.34, 0.72)}
+              />
+              <path
+                d={pelvisBlockPath}
+                fill="none"
+                stroke="rgba(186,230,253,0.34)"
+                strokeWidth="1.5"
+                strokeLinejoin="round"
+                pointerEvents="none"
               />
             </g>
           )}

@@ -36,8 +36,24 @@ import {
   TalkShowConfig,
   TalkShowTopicPreset,
   CompanyLogoPlacement,
+  FitnessLevel,
+  SportsExerciseId,
+  SportsGoal,
+  SportsViewMode,
 } from '../types';
+import {
+  DEFAULT_SPORTS_TRAINER_CONFIG,
+  FITNESS_LEVEL_OPTIONS,
+  SPORTS_EXERCISE_REPERTOIRE,
+  SPORTS_GOAL_OPTIONS,
+  buildWorkoutPlan,
+  getExerciseWeightLabel,
+  getSportsExerciseById,
+  headScaleToRealism,
+  realismToHeadScale,
+} from '../utils/sportsRepertoire';
 import Face, { EXAGGERATED_EXPR_SHOWCASE_ORDER, MicroExpressionKind } from './Face';
+import SportsSideView from './SportsSideView';
 import { GESTURE_SHOWCASE_ORDER } from './HandGestures';
 import { processCompanyLogoFile } from '../utils/logoProcessor';
 import {
@@ -1681,27 +1697,77 @@ const AvatarCustomizer: React.FC<AvatarCustomizerProps> = ({
                   </button>
                 </div>
               </div>
-              <div className="shrink-0 flex items-center justify-center">
-                <Face
-                  status={AgentStatus.IDLE}
-                  sentiment={previewSentiment}
-                  config={config}
-                  mouseTarget={STATIC_MOUSE}
-                  isCameraOn={false}
-                  size={previewFraming === 'full' ? 120 : previewFraming === 'thighs' ? 148 : previewFraming === 'waist' ? 168 : 162}
-                  framing={previewFraming}
-                  stageMaxHeightScale={previewFraming === 'full' || previewFraming === 'thighs' ? 1.14 : undefined}
-                  className="max-h-[240px] sm:max-h-[300px] w-auto"
-                  headYawOverride={previewHeadYaw}
-                  headPitchOverride={previewHeadPitch}
-                  bodyYawOverride={previewBodyYaw}
-                  microExpressionTrigger={microTestTrigger}
-                  handGestureTrigger={handTestTrigger}
-                  exaggeratedExprTrigger={exaggeratedTestTrigger}
-                  danceTrigger={danceTestTrigger}
-                  forcedMannerism={forcedMannerism}
-                  showTeethPreview={isPreviewingTeeth}
-                />
+              <div className="shrink-0 flex items-center justify-center gap-1.5">
+                {config.modality === 'sports-trainer' && previewFraming === 'full' ? (() => {
+                  const sView: SportsViewMode = config.sportsTrainerConfig?.viewMode ?? 'split';
+                  const showFront = sView === 'front' || sView === 'split';
+                  const showSide = sView === 'side' || sView === 'split';
+                  return (
+                    <>
+                      {showFront && (
+                        <Face
+                          status={AgentStatus.IDLE}
+                          sentiment={previewSentiment}
+                          config={config}
+                          mouseTarget={STATIC_MOUSE}
+                          isCameraOn={false}
+                          size={sView === 'split' ? 186 : 228}
+                          framing={previewFraming}
+                          className="max-h-[340px] sm:max-h-[420px] w-auto"
+                          headYawOverride={previewHeadYaw}
+                          headPitchOverride={previewHeadPitch}
+                          bodyYawOverride={previewBodyYaw}
+                          microExpressionTrigger={microTestTrigger}
+                          handGestureTrigger={handTestTrigger}
+                          exaggeratedExprTrigger={exaggeratedTestTrigger}
+                          danceTrigger={danceTestTrigger}
+                          forcedMannerism={forcedMannerism}
+                          showTeethPreview={isPreviewingTeeth}
+                        />
+                      )}
+                      {showSide && (
+                        <SportsSideView
+                          config={config}
+                          compact
+                          className="max-h-[340px] sm:max-h-[420px] w-auto"
+                        />
+                      )}
+                    </>
+                  );
+                })() : (
+                  <Face
+                    status={AgentStatus.IDLE}
+                    sentiment={previewSentiment}
+                    config={config}
+                    mouseTarget={STATIC_MOUSE}
+                    isCameraOn={false}
+                    size={
+                      previewFraming === 'full'
+                        ? 120
+                        : previewFraming === 'thighs'
+                          ? 148
+                          : previewFraming === 'waist'
+                            ? 168
+                            : 162
+                    }
+                    framing={previewFraming}
+                    stageMaxHeightScale={previewFraming === 'full' || previewFraming === 'thighs' ? 1.14 : undefined}
+                    className={
+                      config.modality === 'sports-trainer'
+                        ? 'max-h-[340px] sm:max-h-[420px] w-auto'
+                        : 'max-h-[240px] sm:max-h-[300px] w-auto'
+                    }
+                    headYawOverride={previewHeadYaw}
+                    headPitchOverride={previewHeadPitch}
+                    bodyYawOverride={previewBodyYaw}
+                    microExpressionTrigger={microTestTrigger}
+                    handGestureTrigger={handTestTrigger}
+                    exaggeratedExprTrigger={exaggeratedTestTrigger}
+                    danceTrigger={danceTestTrigger}
+                    forcedMannerism={forcedMannerism}
+                    showTeethPreview={isPreviewingTeeth}
+                  />
+                )}
               </div>
             </div>
 
@@ -3323,10 +3389,10 @@ const AvatarCustomizer: React.FC<AvatarCustomizerProps> = ({
                 );
               })()}
 
-              {/* Broadcast Personas: Reporter Brasil, Reporter America (EUA) & Sports Commentator */}
+              {/* Broadcast & Sports Trainer Personas */}
               <div className="pt-2.5 border-t border-gray-800 space-y-2.5">
                 <ControlLabel>Jornalismo (Brasil &amp; América) e Esportes</ControlLabel>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                   <OptionButton
                     onClick={() => {
                       setConfig((prev) => ({
@@ -3334,7 +3400,8 @@ const AvatarCustomizer: React.FC<AvatarCustomizerProps> = ({
                         modality:
                           prev.modality === 'reporter' ||
                           prev.modality === 'reporter-america' ||
-                          prev.modality === 'sports-commentator'
+                          prev.modality === 'sports-commentator' ||
+                          prev.modality === 'sports-trainer'
                             ? 'general'
                             : prev.modality,
                       }));
@@ -3342,7 +3409,8 @@ const AvatarCustomizer: React.FC<AvatarCustomizerProps> = ({
                     isActive={
                       config.modality !== 'reporter' &&
                       config.modality !== 'reporter-america' &&
-                      config.modality !== 'sports-commentator'
+                      config.modality !== 'sports-commentator' &&
+                      config.modality !== 'sports-trainer'
                     }
                   >
                     Padrão
@@ -3408,7 +3476,315 @@ const AvatarCustomizer: React.FC<AvatarCustomizerProps> = ({
                   >
                     Comentarista Esportivo
                   </OptionButton>
+                  <OptionButton
+                    onClick={() => {
+                      setConfig((prev) => ({
+                        ...prev,
+                        modality: 'sports-trainer',
+                        businessName: 'Studio Fit Coach',
+                        sceneMode: 'standing',
+                        bodyPose: 'relaxed',
+                        legPose: 'natural',
+                        clothingStyle: prev.gender === 'male' ? 'sport-tee' : 'sport-top',
+                        bottomStyle: prev.gender === 'male' ? 'sport-shorts' : 'legging',
+                        footwearStyle: 'sneakers',
+                        shirtColor: '#0D9488',
+                        pantsColor: '#0F172A',
+                        sportsTrainerConfig: {
+                          ...DEFAULT_SPORTS_TRAINER_CONFIG,
+                          ...(prev.sportsTrainerConfig ?? {}),
+                          isSimulating: true,
+                        },
+                      }));
+                      setPreviewFraming('full');
+                    }}
+                    isActive={config.modality === 'sports-trainer'}
+                  >
+                    Modo Esportivo
+                  </OptionButton>
                 </div>
+
+                {config.modality === 'sports-trainer' && (() => {
+                  const stCfg = {
+                    ...DEFAULT_SPORTS_TRAINER_CONFIG,
+                    ...(config.sportsTrainerConfig ?? {}),
+                  };
+                  const workoutPlan = buildWorkoutPlan(stCfg.level, stCfg.goal);
+                  const activeEx =
+                    stCfg.activeExercise === 'auto' || stCfg.activeExercise === 'rest'
+                      ? null
+                      : getSportsExerciseById(stCfg.activeExercise);
+                  const updateSt = (patch: Partial<typeof stCfg>) =>
+                    setConfig((prev) => ({
+                      ...prev,
+                      sportsTrainerConfig: {
+                        ...DEFAULT_SPORTS_TRAINER_CONFIG,
+                        ...(prev.sportsTrainerConfig ?? {}),
+                        ...patch,
+                      },
+                    }));
+
+                  return (
+                    <div className="space-y-3 bg-teal-950/35 p-3 rounded-xl border border-teal-500/40">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <div className="text-xs font-bold text-teal-200">
+                            Personal Trainer · Simulação &amp; Repertório
+                          </div>
+                          <div className="text-[11px] text-teal-300/80">
+                            {workoutPlan.title} · {workoutPlan.durationLabel}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => updateSt({ isSimulating: !stCfg.isSimulating })}
+                          className={`px-3 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                            stCfg.isSimulating
+                              ? 'bg-teal-500/25 border-teal-400 text-teal-100 hover:bg-teal-500/35'
+                              : 'bg-gray-800 border-gray-600 text-gray-200 hover:border-teal-400'
+                          }`}
+                        >
+                          {stCfg.isSimulating ? 'Pausar Simulação' : 'Iniciar Simulação'}
+                        </button>
+                      </div>
+
+                      <div>
+                        <span className="block text-[10px] font-bold uppercase tracking-wider text-teal-300 mb-1">
+                          Ângulo da Câmera (Mecânica do Movimento)
+                        </span>
+                        <div className="grid grid-cols-3 gap-1.5">
+                          {(
+                            [
+                              { id: 'front', label: 'Frente' },
+                              { id: 'side', label: 'Vista Lateral' },
+                              { id: 'split', label: 'Dupla (Frente + Lado)' },
+                            ] as { id: SportsViewMode; label: string }[]
+                          ).map((vo) => (
+                            <OptionButton
+                              key={vo.id}
+                              isActive={(stCfg.viewMode ?? 'split') === vo.id}
+                              onClick={() => updateSt({ viewMode: vo.id })}
+                            >
+                              {vo.label}
+                            </OptionButton>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div>
+                        {(() => {
+                          const realismPct = Math.round(headScaleToRealism(config.headScale) * 100);
+                          return (
+                            <>
+                              <div className="flex items-center justify-between text-[11px] text-teal-200 mb-1">
+                                <span className="uppercase tracking-wider font-bold text-[10px] text-teal-300">
+                                  Proporção Real (Frente + Lado)
+                                </span>
+                                <span className="font-mono font-bold">
+                                  {realismPct}% {realismPct >= 90 ? '· Real' : realismPct <= 10 ? '· Toon' : ''}
+                                </span>
+                              </div>
+                              <input
+                                type="range"
+                                min="0"
+                                max="100"
+                                step="1"
+                                value={realismPct}
+                                onChange={(e) => {
+                                  const nextReal = parseFloat(e.target.value) / 100;
+                                  setConfig((prev) => ({
+                                    ...prev,
+                                    headScale: realismToHeadScale(nextReal),
+                                  }));
+                                  setPreviewFraming('full');
+                                }}
+                                className="w-full h-1.5 bg-gray-700 rounded-lg appearance-none cursor-pointer accent-teal-400"
+                              />
+                              <div className="grid grid-cols-3 gap-1.5 mt-1">
+                                {[
+                                  { label: 'Toon · 0%', pct: 0 },
+                                  { label: 'Atlético · 55%', pct: 55 },
+                                  { label: 'Real · 100%', pct: 100 },
+                                ].map((pr) => (
+                                  <OptionButton
+                                    key={pr.label}
+                                    isActive={Math.abs(realismPct - pr.pct) <= 5}
+                                    onClick={() => {
+                                      setConfig((prev) => ({
+                                        ...prev,
+                                        headScale: realismToHeadScale(pr.pct / 100),
+                                      }));
+                                      setPreviewFraming('full');
+                                    }}
+                                  >
+                                    {pr.label}
+                                  </OptionButton>
+                                ))}
+                              </div>
+                            </>
+                          );
+                        })()}
+                      </div>
+
+                      <div>
+                        <span className="block text-[10px] font-bold uppercase tracking-wider text-teal-300 mb-1">
+                          Nível do Interlocutor
+                        </span>
+                        <div className="grid grid-cols-3 gap-1.5">
+                          {FITNESS_LEVEL_OPTIONS.map((lv) => (
+                            <OptionButton
+                              key={lv.id}
+                              isActive={stCfg.level === lv.id}
+                              onClick={() =>
+                                updateSt({
+                                  level: lv.id as FitnessLevel,
+                                  tempoScale: lv.defaultTempo,
+                                })
+                              }
+                            >
+                              {lv.label}
+                            </OptionButton>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div>
+                        <span className="block text-[10px] font-bold uppercase tracking-wider text-teal-300 mb-1">
+                          Objetivo do Treino
+                        </span>
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                          {SPORTS_GOAL_OPTIONS.map((g) => (
+                            <OptionButton
+                              key={g.id}
+                              isActive={stCfg.goal === g.id}
+                              onClick={() => updateSt({ goal: g.id as SportsGoal })}
+                            >
+                              {g.label}
+                            </OptionButton>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div>
+                        <div className="flex items-center justify-between text-[11px] text-teal-200 mb-1">
+                          <span>Ritmo da Execução</span>
+                          <span className="font-mono font-bold">{stCfg.tempoScale.toFixed(2)}×</span>
+                        </div>
+                        <input
+                          type="range"
+                          min="0.7"
+                          max="1.4"
+                          step="0.05"
+                          value={stCfg.tempoScale}
+                          onChange={(e) => updateSt({ tempoScale: parseFloat(e.target.value) })}
+                          className="w-full h-1.5 bg-gray-700 rounded-lg appearance-none cursor-pointer accent-teal-400"
+                        />
+                      </div>
+
+                      <div>
+                        <span className="block text-[10px] font-bold uppercase tracking-wider text-teal-300 mb-1.5">
+                          Repertório de Exercícios ({SPORTS_EXERCISE_REPERTOIRE.length} movimentos)
+                        </span>
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                          <OptionButton
+                            isActive={stCfg.activeExercise === 'auto'}
+                            onClick={() => updateSt({ activeExercise: 'auto', isSimulating: true })}
+                          >
+                            Ciclo Auto
+                          </OptionButton>
+                          <OptionButton
+                            isActive={stCfg.activeExercise === 'rest'}
+                            onClick={() => updateSt({ activeExercise: 'rest', isSimulating: true })}
+                          >
+                            Descanso
+                          </OptionButton>
+                          {SPORTS_EXERCISE_REPERTOIRE.map((ex) => {
+                            const wl = getExerciseWeightLabel(ex.id, stCfg.level);
+                            return (
+                              <button
+                                key={ex.id}
+                                type="button"
+                                onClick={() =>
+                                  updateSt({
+                                    activeExercise: ex.id as SportsExerciseId,
+                                    isSimulating: true,
+                                  })
+                                }
+                                className={`text-left px-2 py-1.5 rounded-lg border text-[11px] transition-colors cursor-pointer ${
+                                  stCfg.activeExercise === ex.id
+                                    ? 'bg-teal-500/30 border-teal-300 text-white font-bold'
+                                    : 'bg-gray-900/80 border-gray-700 text-gray-300 hover:border-teal-500/60'
+                                }`}
+                              >
+                                <div className="truncate">{ex.shortName}</div>
+                                <div className={`text-[9px] truncate ${wl ? 'text-amber-300 font-semibold' : 'text-teal-300/80'}`}>
+                                  {wl ? `Halteres · ${wl}` : ex.categoryLabel}
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {activeEx && (() => {
+                        const activeWeightLabel = getExerciseWeightLabel(activeEx.id, stCfg.level);
+                        return (
+                          <div className="bg-gray-950/70 rounded-lg p-2.5 border border-teal-500/25 space-y-1">
+                            <div className="flex items-center justify-between gap-2 flex-wrap">
+                              <span className="text-xs font-bold text-white">
+                                {activeEx.name}
+                                {activeWeightLabel ? ` · ${activeWeightLabel}` : ''}
+                              </span>
+                              <span className="text-[10px] font-semibold text-teal-300">
+                                {activeEx.repsByLevel[stCfg.level]} · Desc. {activeEx.restByLevel[stCfg.level]}
+                              </span>
+                            </div>
+                            <div className="text-[11px] text-teal-100/90">{activeEx.shortCue}</div>
+                            <ul className="text-[10px] text-gray-300 list-disc list-inside space-y-0.5 pt-0.5">
+                              {activeEx.postureTips.map((tip, i) => (
+                                <li key={i}>{tip}</li>
+                              ))}
+                            </ul>
+                          </div>
+                        );
+                      })()}
+
+                      <div className="bg-gray-950/70 rounded-lg p-2.5 border border-gray-800 space-y-1.5">
+                        <div className="text-[10px] font-bold uppercase tracking-wider text-amber-300">
+                          Treino Sugerido · Nível {workoutPlan.levelLabel}
+                        </div>
+                        <div className="text-[10px] text-gray-400">
+                          Aquecimento: {workoutPlan.warmUpNote}
+                        </div>
+                        <div className="space-y-1">
+                          {workoutPlan.exercises.map((item, idx) => (
+                            <button
+                              key={item.exercise.id}
+                              type="button"
+                              onClick={() =>
+                                updateSt({
+                                  activeExercise: item.exercise.id,
+                                  isSimulating: true,
+                                })
+                              }
+                              className="w-full flex items-center justify-between gap-2 text-left px-2 py-1 rounded bg-gray-900/90 hover:bg-teal-900/40 border border-gray-800 transition-colors cursor-pointer"
+                            >
+                              <span className="text-[11px] text-gray-100 truncate">
+                                {idx + 1}. {item.exercise.name}
+                              </span>
+                              <span className="text-[10px] text-teal-300 whitespace-nowrap shrink-0">
+                                {item.prescription} · {item.rest}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                        <div className="text-[10px] text-gray-400">
+                          Finalização: {workoutPlan.coolDownNote}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 {(config.modality === 'reporter' ||
                   config.modality === 'reporter-america' ||
@@ -3734,6 +4110,64 @@ const AvatarCustomizer: React.FC<AvatarCustomizerProps> = ({
                       </OptionButton>
                     ))}
                   </div>
+                </div>
+
+                {/* Proporção Real (0% = Toon, 100% = Proporção real adulta 1:7,5 em Frente e Lado) */}
+                <div className="space-y-1.5 pb-2 border-b border-gray-700/50">
+                  {(() => {
+                    const realismPct = Math.round(headScaleToRealism(config.headScale) * 100);
+                    return (
+                      <>
+                        <div className="flex items-center justify-between gap-2">
+                          <label htmlFor="headScaleSlider" className="text-xs font-semibold uppercase tracking-wide text-cyan-200">
+                            Proporção Real · {realismPct}% {realismPct >= 90 ? '(1:7,5)' : realismPct <= 10 ? '(Toon)' : ''}
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setConfig(prev => ({ ...prev, headScale: realismToHeadScale(1) }));
+                              setPreviewFraming('full');
+                            }}
+                            className="text-[10px] text-cyan-400 hover:text-cyan-300 font-semibold cursor-pointer"
+                          >
+                            Real (100%)
+                          </button>
+                        </div>
+                        <input
+                          type="range"
+                          id="headScaleSlider"
+                          min="0"
+                          max="100"
+                          step="1"
+                          value={realismPct}
+                          onChange={e => {
+                            const nextReal = parseFloat(e.target.value) / 100;
+                            setConfig(prev => ({ ...prev, headScale: realismToHeadScale(nextReal) }));
+                            setPreviewFraming('full');
+                          }}
+                          className="w-full h-2 bg-gray-600 rounded-lg appearance-none cursor-pointer accent-cyan-400"
+                        />
+                        <div className="grid grid-cols-3 gap-1.5 pt-0.5">
+                          {[
+                            { label: 'Toon · 0%', pct: 0 },
+                            { label: 'Atlético · 55%', pct: 55 },
+                            { label: 'Real · 100%', pct: 100 },
+                          ].map(preset => (
+                            <OptionButton
+                              key={preset.label}
+                              onClick={() => {
+                                setConfig(prev => ({ ...prev, headScale: realismToHeadScale(preset.pct / 100) }));
+                                setPreviewFraming('full');
+                              }}
+                              isActive={Math.abs(realismPct - preset.pct) <= 5}
+                            >
+                              {preset.label}
+                            </OptionButton>
+                          ))}
+                        </div>
+                      </>
+                    );
+                  })()}
                 </div>
 
                 {/* Volume do Busto / Peitoral */}
@@ -5580,12 +6014,34 @@ const AvatarCustomizer: React.FC<AvatarCustomizerProps> = ({
                         key={mod.id}
                         type="button"
                         onClick={() => {
-                          setConfig((prev) => ({
-                            ...prev,
-                            modality: mod.id as AvatarModality,
-                            businessName: prev.businessName || mod.defaultBusinessName,
-                          }));
-                          setPreviewFraming('waist');
+                          if (mod.id === 'sports-trainer') {
+                            setConfig((prev) => ({
+                              ...prev,
+                              modality: 'sports-trainer',
+                              businessName: mod.defaultBusinessName,
+                              sceneMode: 'standing',
+                              bodyPose: 'relaxed',
+                              legPose: 'natural',
+                              clothingStyle: prev.gender === 'male' ? 'sport-tee' : 'sport-top',
+                              bottomStyle: prev.gender === 'male' ? 'sport-shorts' : 'legging',
+                              footwearStyle: 'sneakers',
+                              shirtColor: '#0D9488',
+                              pantsColor: '#0F172A',
+                              sportsTrainerConfig: {
+                                ...DEFAULT_SPORTS_TRAINER_CONFIG,
+                                ...(prev.sportsTrainerConfig ?? {}),
+                                isSimulating: true,
+                              },
+                            }));
+                            setPreviewFraming('full');
+                          } else {
+                            setConfig((prev) => ({
+                              ...prev,
+                              modality: mod.id as AvatarModality,
+                              businessName: prev.businessName || mod.defaultBusinessName,
+                            }));
+                            setPreviewFraming('waist');
+                          }
                         }}
                         className={`text-left p-2 rounded-lg border transition-colors cursor-pointer ${
                           active

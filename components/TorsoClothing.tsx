@@ -1185,10 +1185,15 @@ export function computeArmIK(
   const rawDist = Math.hypot(dx, dy);
   const maxReach = L1 + L2 - 4;
 
-  // Natural forward Z depth when the hand comes close to the torso/shoulder/face in 2D projection
+  // Natural forward Z depth when the hand comes close to the torso/shoulder/face in 2D projection.
+  // Keep wz minimal when arm hangs straight down (wy > sy + 145) or reaches wide outward (|dx| > 110)
+  // so resting arms, jumping-jacks, and lateral raises never bow into stiff chicken-wing elbows.
   const reachRatio = clamp(rawDist / maxReach, 0, 1);
   const liftFactor = clamp((sy + 120 - wy) / 260, 0, 1);
-  const wz = (1 - reachRatio * reachRatio) * (54 + liftFactor * 52) + 18 * (1 - reachRatio);
+  const wideOutT = clamp((Math.abs(dx) - 85) / 65, 0, 1);
+  const straightDownT = clamp((wy - (sy + 135)) / 55, 0, 1);
+  const wzMask = 1 - Math.max(wideOutT, straightDownT * 0.85);
+  const wz = ((1 - reachRatio * reachRatio) * (54 + liftFactor * 52) + 18 * (1 - reachRatio)) * wzMask + 4 * (1 - wzMask);
 
   const rawD3 = Math.hypot(dx, dy, wz);
   const d3 = clamp(rawD3, 52, maxReach);
@@ -1227,12 +1232,15 @@ export function computeArmIK(
   let ikEx = sx + a * ux + h * nx;
   let ikEy = sy + a * uy + h * ny;
 
+  const wideOuterPad = wideOutT * 78;
   if (isLeft) {
-    ikEx = softLimitLow(softLimitHigh(ikEx, sx + 18, 20), -8, 22);
+    ikEx = softLimitLow(softLimitHigh(ikEx, sx + 18, 20), -8 - wideOuterPad, 22);
   } else {
-    ikEx = softLimitHigh(softLimitLow(ikEx, sx - 18, 20), 308, 22);
+    ikEx = softLimitHigh(softLimitLow(ikEx, sx - 18, 20), 308 + wideOuterPad, 22);
   }
-  ikEy = softLimitHigh(softLimitLow(ikEy, sy - 16, 20), 488, 20);
+  const overheadLift = clamp((sy - 10 - wy) / 140, 0, 1);
+  const elbowMinY = sy - 16 - overheadLift * (L1 - 22);
+  ikEy = softLimitHigh(softLimitLow(ikEy, elbowMinY, 20), 488, 20);
 
   // Quintic smootherstep blend from resting elbow to active 3D IK elbow (zero velocity kink at rest)
   const tBlend = clamp((restDisplacement - 0.5) / 64, 0, 1);

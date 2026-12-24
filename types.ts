@@ -258,6 +258,8 @@ export interface AvatarConfig {
   bustSeparation?: number;
   /** Physical height scale factor: 0.84 (baixo) .. 1.15 (muito alto). Defaults: 1.05 male, 0.95 female */
   avatarHeight?: number;
+  /** Head-to-body proportion scale: 0.64 (real adult 1:7.5 / 100% Real) .. 1.0 (default stylized toon 1:5.0 / 0% Real) */
+  headScale?: number;
   /** Shoulder width adjustment: -0.4 to 1.0 */
   shoulderWidth?: number;
   /** Biceps & forearm muscularity boost: 0 (natural) to 1.4 (muito musculoso) */
@@ -371,6 +373,39 @@ export interface AvatarConfig {
   speechLanguage?: BroadcastSpeechLanguage;
   /** Whether to weave current viral/trending Brazilian expressions into broadcasts & live speech */
   useTrendingExpressions?: boolean;
+  /** Interactive personal-trainer / sports-mode exercise repertoire & student level configuration */
+  sportsTrainerConfig?: SportsTrainerConfig;
+}
+
+export type FitnessLevel = 'iniciante' | 'intermediario' | 'avancado';
+
+export type SportsGoal = 'condicionamento' | 'forca' | 'emagrecimento' | 'mobilidade';
+
+export type SportsExerciseId =
+  | 'squat'
+  | 'dumbbell-squat'
+  | 'jumping-jacks'
+  | 'overhead-press'
+  | 'lateral-raise'
+  | 'front-raise'
+  | 'bicep-curl'
+  | 'lunge'
+  | 'high-knees'
+  | 'side-stretch'
+  | 'boxing-guard'
+  | 'calf-raise'
+  | 'shoulder-rolls'
+  | 'trunk-twist';
+
+export type SportsViewMode = 'front' | 'side' | 'split';
+
+export interface SportsTrainerConfig {
+  level: FitnessLevel;
+  goal?: SportsGoal;
+  activeExercise?: SportsExerciseId | 'auto' | 'rest';
+  isSimulating?: boolean;
+  tempoScale?: number;
+  viewMode?: SportsViewMode;
 }
 
 export type BroadcastSpeechLanguage = 'pt-BR' | 'en-US';
@@ -526,6 +561,7 @@ export type AvatarModality =
   | 'reporter'
   | 'reporter-america'
   | 'sports-commentator'
+  | 'sports-trainer'
   | 'tech-training'
   | 'property-maintenance'
   | 'food-pizza'

@@ -26,6 +26,8 @@ import type {
   NewsCategory,
   OrderItem,
   PaymentMethod,
+  SportsExerciseId,
+  SportsTrainerConfig,
   StudyMaterial,
   StudySource,
 } from './types.ts';
@@ -37,6 +39,7 @@ import {
   isBroadcastModality,
   NEWS_CATEGORY_OPTIONS,
 } from './utils/avatarModalities.ts';
+import { buildSportsTrainerPrompt } from './utils/sportsRepertoire.ts';
 
 const ADMIN_ALLOWED_EMAILS = new Set([
   'corretorpersano@gmail.com',
@@ -1316,6 +1319,8 @@ interface BusinessContextPayload {
   newsCustomTopic?: string;
   regionId?: string;
   speechLanguage?: 'pt-BR' | 'en-US';
+  sportsTrainerConfig?: SportsTrainerConfig;
+  resolvedSportsExerciseId?: SportsExerciseId | null;
 }
 
 function buildLiveSystemInstruction(
@@ -1352,7 +1357,8 @@ function buildLiveSystemInstruction(
 
   const preset = getModalityPreset(businessContext?.modality);
   const isBroadcast = isBroadcastModality(preset.id);
-  const isCommercialModality = preset.id !== 'general' && !isBroadcast;
+  const isSportsTrainer = preset.id === 'sports-trainer';
+  const isCommercialModality = preset.id !== 'general' && !isBroadcast && !isSportsTrainer;
   const bizName = (businessContext?.businessName || '').trim().slice(0, 90) || preset.defaultBusinessName;
 
   const liveRegionBlock = isEnglish
@@ -1403,6 +1409,8 @@ Diretrizes de transmissão ao vivo:
 - Sempre que o espectador pedir uma reportagem do dia, placar, cotação, novidade tecnológica ou notícia atual, chame IMEDIATAMENTE a ferramenta \`pesquisar_assunto\` para buscar informações reais e frescas da internet antes de noticiar.
 - REGRA OBRIGATÓRIA SOBRE ESCALAÇÕES DE TIMES: SEMPRE, SEM EXCEÇÃO, antes de mencionar a escalação titular, provável escalação, desfalques ou formação de qualquer time de futebol ou esporte, chame IMEDIATAMENTE a ferramenta \`conferir_escalacao\` informando o time (e adversário/campeonato se houver). NUNCA recite escalações de memória nem invente jogadores — cite apenas nomes confirmados no retorno da ferramenta e deixe claro se a escalação é oficial ou provável.
 - Apresente manchete + contexto objetivo + impacto prático em blocos ágeis de 3 a 5 frases, convidando o espectador a escolher o próximo assunto ou aprofundar a análise.`;
+  } else if (isSportsTrainer) {
+    modalityBlock = `\n\n=== MODO PERSONAL TRAINER / ESPORTIVO ===\nEstúdio / Programa: ${bizName}\n${buildSportsTrainerPrompt(businessContext?.sportsTrainerConfig, businessContext?.resolvedSportsExerciseId)}`;
   } else if (isCommercialModality) {
     const items = Array.isArray(businessContext?.catalogItems) && businessContext.catalogItems.length > 0
       ? businessContext.catalogItems.slice(0, 14)
@@ -1428,6 +1436,7 @@ ${catalogLines ? `\nCardápio / Catálogo Oficial:\n${catalogLines}` : ''}`;
 
   const socialWhatsappRule =
     !isBroadcast &&
+    !isSportsTrainer &&
     (businessContext?.arrivedFromSocial || (businessContext?.clientMode && !businessContext?.hasCustomerWhatsapp))
       ? `\n\n=== ATENÇÃO — CLIENTE VINDO DE LINK EM REDES SOCIAIS (SEM CADASTRO DE WHATSAPP) ===
 - Este cliente acessou pelo link de divulgação nas redes sociais e ainda NÃO tem o número de WhatsApp cadastrado.
@@ -1436,7 +1445,7 @@ ${catalogLines ? `\nCardápio / Catálogo Oficial:\n${catalogLines}` : ''}`;
 - NÃO chame \`finalizar_pedido\` sem antes pedir o WhatsApp com DDD ao cliente (se ele preferir não informar após você pedir, tudo bem finalizar mesmo assim, mas sempre peça antes).`
       : '';
 
-  const orderCaptureRule = isBroadcast
+  const orderCaptureRule = isBroadcast || isSportsTrainer
     ? ''
     : `\n\nRegistro de Pedidos por Voz (Sempre Ativo):
 - Sempre que o usuário fizer um pedido de produto ou serviço (mesmo fora de uma modalidade comercial específica), use \`atualizar_rascunho_pedido\` conforme ele informa itens, nome, WhatsApp com DDD (para disparar o link e dados do pedido no WhatsApp), endereço, data de entrega / quando entrega, prazo de entrega e forma de pagamento, e chame \`finalizar_pedido\` quando ele confirmar o pedido para gerar o Card Consolidado no Carrinho do cliente e na esteira Kanban do lojista.`;
@@ -1447,7 +1456,9 @@ ${catalogLines ? `\nCardápio / Catálogo Oficial:\n${catalogLines}` : ''}`;
           ? preset.id === 'sports-commentator'
             ? `live TV sports commentator for "${bizName}"`
             : `live TV reporter and news anchor for "${bizName}"`
-          : `virtual assistant${isCommercialModality ? ` for "${bizName}"` : ' and study tutor'}`
+          : isSportsTrainer
+            ? `certified personal trainer and sports coach for "${bizName}"`
+            : `virtual assistant${isCommercialModality ? ` for "${bizName}"` : ' and study tutor'}`
       }. Speak naturally in English with crisp real-time broadcast energy.
 
 ${toneGuideline}${liveRegionBlock}${modalityBlock}${socialWhatsappRule}${orderCaptureRule}
@@ -1461,7 +1472,9 @@ Research & Fact-Checking Tools:
           ? preset.id === 'sports-commentator'
             ? `um${isMale ? '' : 'a'} comentarista esportiv${isMale ? 'o' : 'a'} de bancada da emissora "${bizName}"`
             : `um${isMale ? '' : 'a'} repórter e âncora de jornalismo ao vivo da emissora "${bizName}"`
-          : `um${isMale ? '' : 'a'} assistente virtual${isCommercialModality ? ` da empresa "${bizName}"` : ' e tutor' + (isMale ? '' : 'a') + ' de estudos'}`
+          : isSportsTrainer
+            ? `um${isMale ? '' : 'a'} personal trainer e preparador${isMale ? '' : 'a'} físic${isMale ? 'o' : 'a'} do estúdio "${bizName}"`
+            : `um${isMale ? '' : 'a'} assistente virtual${isCommercialModality ? ` da empresa "${bizName}"` : ' e tutor' + (isMale ? '' : 'a') + ' de estudos'}`
       } amigável, expressiv${isMale ? 'o' : 'a'} e articulad${isMale ? 'o' : 'a'}. Fale sempre em português do Brasil, com respostas claras, naturais e envolventes para conversa por voz em tempo real. Quando o usuário pedir para cantar, cante com melodia e ritmo.
 
 ${toneGuideline}${liveRegionBlock}${modalityBlock}${socialWhatsappRule}${orderCaptureRule}
@@ -6006,6 +6019,21 @@ wss.on('connection', (clientWs: WebSocket) => {
       isReconnect?: boolean;
       personaName?: string;
       businessContext?: BusinessContextPayload;
+      sportsTrainerConfig?: Partial<SportsTrainerConfig>;
+      resolvedExerciseId?: SportsExerciseId | null;
+      sportsSetState?: {
+        phase?: 'awaiting-level' | 'prep' | 'active' | 'rest';
+        setNumber?: number;
+        totalSets?: number;
+        repNumber?: number;
+        targetReps?: number;
+        nextExerciseName?: string | null;
+      };
+      announceExercise?: boolean;
+      announceText?: string;
+      exerciseName?: string;
+      repNumber?: number;
+      targetReps?: number;
     };
     try {
       msg = JSON.parse(raw.toString());
@@ -6060,6 +6088,36 @@ wss.on('connection', (clientWs: WebSocket) => {
                   ? msg.businessContext.regionId.slice(0, 40)
                   : undefined,
               speechLanguage: msg.businessContext.speechLanguage === 'en-US' ? 'en-US' : 'pt-BR',
+              sportsTrainerConfig:
+                msg.businessContext.sportsTrainerConfig && typeof msg.businessContext.sportsTrainerConfig === 'object'
+                  ? {
+                      level:
+                        msg.businessContext.sportsTrainerConfig.level === 'intermediario' ||
+                        msg.businessContext.sportsTrainerConfig.level === 'avancado'
+                          ? msg.businessContext.sportsTrainerConfig.level
+                          : 'iniciante',
+                      goal:
+                        msg.businessContext.sportsTrainerConfig.goal === 'forca' ||
+                        msg.businessContext.sportsTrainerConfig.goal === 'emagrecimento' ||
+                        msg.businessContext.sportsTrainerConfig.goal === 'mobilidade'
+                          ? msg.businessContext.sportsTrainerConfig.goal
+                          : 'condicionamento',
+                      activeExercise:
+                        typeof msg.businessContext.sportsTrainerConfig.activeExercise === 'string'
+                          ? (msg.businessContext.sportsTrainerConfig.activeExercise as SportsTrainerConfig['activeExercise'])
+                          : 'jumping-jacks',
+                      isSimulating: msg.businessContext.sportsTrainerConfig.isSimulating !== false,
+                      tempoScale:
+                        typeof msg.businessContext.sportsTrainerConfig.tempoScale === 'number' &&
+                        Number.isFinite(msg.businessContext.sportsTrainerConfig.tempoScale)
+                          ? Math.max(0.6, Math.min(1.5, msg.businessContext.sportsTrainerConfig.tempoScale))
+                          : 1.0,
+                    }
+                  : undefined,
+              resolvedSportsExerciseId:
+                typeof msg.businessContext.resolvedSportsExerciseId === 'string'
+                  ? (msg.businessContext.resolvedSportsExerciseId as SportsExerciseId)
+                  : null,
             }
           : {};
       if (typeof msg.resumptionHandle === 'string' && msg.resumptionHandle.trim()) {
@@ -6129,6 +6187,109 @@ wss.on('connection', (clientWs: WebSocket) => {
         }
       } catch (err) {
         console.error('Error updating study context:', err);
+      }
+      return;
+    }
+
+    if (msg.type === 'updateSportsTrainerConfig' && msg.sportsTrainerConfig && typeof msg.sportsTrainerConfig === 'object') {
+      const raw = msg.sportsTrainerConfig;
+      const nextCfg: SportsTrainerConfig = {
+        level:
+          raw.level === 'intermediario' || raw.level === 'avancado'
+            ? raw.level
+            : 'iniciante',
+        goal:
+          raw.goal === 'forca' || raw.goal === 'emagrecimento' || raw.goal === 'mobilidade'
+            ? raw.goal
+            : 'condicionamento',
+        activeExercise:
+          typeof raw.activeExercise === 'string'
+            ? (raw.activeExercise as SportsTrainerConfig['activeExercise'])
+            : 'jumping-jacks',
+        isSimulating: raw.isSimulating !== false,
+        tempoScale:
+          typeof raw.tempoScale === 'number' && Number.isFinite(raw.tempoScale)
+            ? Math.max(0.6, Math.min(1.5, raw.tempoScale))
+            : 1.0,
+      };
+      const resolvedExId =
+        typeof msg.resolvedExerciseId === 'string' && msg.resolvedExerciseId.trim()
+          ? (msg.resolvedExerciseId.trim() as SportsExerciseId)
+          : nextCfg.activeExercise !== 'auto' && nextCfg.activeExercise !== 'rest'
+            ? (nextCfg.activeExercise as SportsExerciseId)
+            : null;
+      sessionBusinessContext = {
+        ...sessionBusinessContext,
+        sportsTrainerConfig: nextCfg,
+        resolvedSportsExerciseId: resolvedExId,
+      };
+      const rawSet = msg.sportsSetState && typeof msg.sportsSetState === 'object' ? msg.sportsSetState : null;
+      const setStateArg = rawSet
+        ? {
+            phase:
+              rawSet.phase === 'awaiting-level' || rawSet.phase === 'prep' || rawSet.phase === 'rest'
+                ? (rawSet.phase as 'awaiting-level' | 'prep' | 'rest')
+                : ('active' as const),
+            setNumber: typeof rawSet.setNumber === 'number' && Number.isFinite(rawSet.setNumber) ? rawSet.setNumber : 1,
+            totalSets: typeof rawSet.totalSets === 'number' && Number.isFinite(rawSet.totalSets) ? rawSet.totalSets : 3,
+            repNumber: typeof rawSet.repNumber === 'number' && Number.isFinite(rawSet.repNumber) ? rawSet.repNumber : undefined,
+            targetReps: typeof rawSet.targetReps === 'number' && Number.isFinite(rawSet.targetReps) ? rawSet.targetReps : undefined,
+            nextExerciseName: typeof rawSet.nextExerciseName === 'string' ? rawSet.nextExerciseName : null,
+          }
+        : null;
+      const updatedInstruction = buildLiveSystemInstruction(
+        sessionPersonaName,
+        sessionIsMale,
+        sessionStudyMaterials,
+        [],
+        sessionEmotionalTone,
+        sessionBusinessContext
+      );
+      try {
+        session.sendContextUpdate({
+          systemInstruction: setStateArg
+            ? `${updatedInstruction}\n\n[ESTADO ATUAL DA SÉRIE]\nFase: ${setStateArg.phase.toUpperCase()} | Série ${setStateArg.setNumber} de ${setStateArg.totalSets}${setStateArg.repNumber ? ` | Rep ${setStateArg.repNumber}` : ''}${setStateArg.nextExerciseName ? ` | Próximo: ${setStateArg.nextExerciseName}` : ''}`
+            : updatedInstruction,
+        });
+        const customAnnounce =
+          typeof msg.announceText === 'string' && msg.announceText.trim()
+            ? msg.announceText.trim()
+            : msg.announceExercise === true && typeof msg.exerciseName === 'string' && msg.exerciseName.trim()
+              ? `[SINCRONIA DA TELA] O exercício EXECUTADO AGORA na tela é "${msg.exerciseName.trim()}". Descreva em 1 a 2 frases curtas EXATAMENTE como executar "${msg.exerciseName.trim()}" agora, sem citar exercícios anteriores.`
+              : null;
+        if (customAnnounce) {
+          session.sendClientContent({
+            turns: [
+              {
+                role: 'user',
+                parts: [{ text: customAnnounce }],
+              },
+            ],
+            turnComplete: true,
+          });
+        }
+      } catch (err) {
+        console.warn('Error updating sports trainer config:', err);
+      }
+      return;
+    }
+
+    if (msg.type === 'sportsRepCount' && session) {
+      const rep = typeof msg.repNumber === 'number' && Number.isFinite(msg.repNumber) ? Math.round(msg.repNumber) : 0;
+      const tgt = typeof msg.targetReps === 'number' && Number.isFinite(msg.targetReps) ? Math.round(msg.targetReps) : 4;
+      if (rep >= 1) {
+        const countCue =
+          rep >= tgt
+            ? `[CONTAGEM] Diga apenas em voz alta com energia: "${rep}! Boa!" (sem mais frases).`
+            : `[CONTAGEM] Diga apenas em voz alta com ritmo firme: "${rep}!" (sem mais frases).`;
+        try {
+          session.sendClientContent({
+            turns: [{ role: 'user', parts: [{ text: countCue }] }],
+            turnComplete: true,
+          });
+        } catch (err) {
+          console.warn('Error sending sports rep count:', err);
+        }
       }
       return;
     }

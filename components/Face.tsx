@@ -25,8 +25,17 @@ import {
   BodyPose,
   LegPose,
   PersonalityMode,
+  SportsExerciseId,
 } from '../types';
 import { lerp } from '../utils';
+import {
+  DEFAULT_SPORTS_TRAINER_CONFIG,
+  SPORTS_EXERCISE_MAP,
+  buildWorkoutPlan,
+  computeSportsExerciseFrame,
+  getExerciseDumbbellScale,
+  type SportsExerciseFrame,
+} from '../utils/sportsRepertoire';
 import TorsoClothing, {
   BreathChannels,
   DEFAULT_BREATH_CHANNELS,
@@ -86,6 +95,9 @@ interface FaceProps {
   danceTrigger?: number;
   latestContextText?: string;
   showTeethPreview?: boolean;
+  resolvedExerciseId?: SportsExerciseId | null;
+  sportsIntensity?: number;
+  sportsSyncStartMsRef?: React.MutableRefObject<number>;
 }
 
 interface MouthState {
@@ -1861,6 +1873,9 @@ const Face: React.FC<FaceProps> = ({
   danceTrigger = 0,
   latestContextText = '',
   showTeethPreview = false,
+  resolvedExerciseId = null,
+  sportsIntensity = 0.48,
+  sportsSyncStartMsRef,
 }) => {
   const uid = useId().replace(/:/g, '');
   const isMale = config.gender === 'male';
@@ -1955,6 +1970,10 @@ const Face: React.FC<FaceProps> = ({
     coffeeCupSide: 'right' as 'left' | 'right',
     coffeeCupTilt: 0,
     coffeeCupAccent: '#38BDF8',
+    sportsOffsetX: 0,
+    sportsOffsetY: 0,
+    sportsDumbbellsActive: false,
+    sportsDumbbellScale: 1,
   }));
 
   const {
@@ -1992,6 +2011,10 @@ const Face: React.FC<FaceProps> = ({
     coffeeCupSide,
     coffeeCupTilt,
     coffeeCupAccent,
+    sportsOffsetX,
+    sportsOffsetY,
+    sportsDumbbellsActive,
+    sportsDumbbellScale,
   } = animFrame;
 
   // Caches head-follow props passed into <TorsoClothing> between 24fps body ticks so React.memo skips 8,600+ lines on pure 60fps lip-sync frames
@@ -2120,6 +2143,13 @@ const Face: React.FC<FaceProps> = ({
 
   const showTeethPreviewRef = useRef(showTeethPreview);
   showTeethPreviewRef.current = showTeethPreview;
+
+  const resolvedSportsExRef = useRef<SportsExerciseId | null>(resolvedExerciseId);
+  resolvedSportsExRef.current = resolvedExerciseId;
+  const sportsIntensityRef = useRef<number>(sportsIntensity);
+  sportsIntensityRef.current = sportsIntensity;
+  const sportsSyncRef = useRef<React.MutableRefObject<number> | undefined>(sportsSyncStartMsRef);
+  sportsSyncRef.current = sportsSyncStartMsRef;
 
   const bodyYawOverrideRef = useRef<number | null>(bodyYawOverride);
   bodyYawOverrideRef.current = bodyYawOverride;
@@ -2269,6 +2299,19 @@ const Face: React.FC<FaceProps> = ({
     cupSide: 'right' as 'left' | 'right',
     cupTilt: 0,
     cupAccent: '#38BDF8',
+  });
+
+  const sportsRuntimeRef = useRef({
+    blend: 0,
+    offsetX: 0,
+    offsetY: 0,
+    startedAt: 0,
+    lastExerciseKey: '',
+    autoIdx: 0,
+    autoSwitchedAt: 0,
+    activeExId: 'squat' as SportsExerciseId,
+    showDumbbells: false,
+    dumbbellScale: 1,
   });
 
   const handEngineRef = useRef<{
@@ -2612,6 +2655,8 @@ const Face: React.FC<FaceProps> = ({
       bodyHeadYaw: 0,
       coffeeStandX: 0,
       coffeeStandY: 0,
+      sportsOffsetX: 0,
+      sportsOffsetY: 0,
     };
     let lastExprWeights = {
       happy: 0,
@@ -2639,11 +2684,16 @@ const Face: React.FC<FaceProps> = ({
       const useSyncedTimeline = Boolean(syncSample && syncSample.active);
 
       // Pace non-speaking avatars to ~22fps JS physics so the speaking reporter keeps uninterrupted 60fps lip-sync headroom
+      const isSportsLoopActive =
+        bodyMetricsConfigRef.current.modality === 'sports-trainer' &&
+        (bodyMetricsConfigRef.current.sportsTrainerConfig?.isSimulating !== false) &&
+        (bodyMetricsConfigRef.current.sportsTrainerConfig?.activeExercise ?? DEFAULT_SPORTS_TRAINER_CONFIG.activeExercise) !== 'rest';
       const isSpeakingFrame =
         useSyncedTimeline ||
         curStatus === AgentStatus.SPEAKING ||
         sp.fastEnergy > 0.015 ||
-        sp.mouth.open > 0.65;
+        sp.mouth.open > 0.65 ||
+        isSportsLoopActive;
       if (!isSpeakingFrame && time - lastTickTime < 44) {
         return;
       }
@@ -4143,8 +4193,15 @@ const Face: React.FC<FaceProps> = ({
       be.bust = dtLerp(be.bust, targetBustB, speechBreathActive ? 0.11 : 0.068);
 
       // Harmonize subtle global shoulder lift & rib scale with multi-zone respiratory channels
-      const breathY = -(be.lung * 2.9 + be.bust * 0.9) + Math.sin(time / 2700) * 0.55;
-      const targetBreathScale = 1 + be.lung * 0.011 + be.belly * 0.004 + (isActivelyTalking ? sp.fastEnergy * 0.008 : 0);
+      const isSportsBreathing = bodyMetricsConfigRef.current.modality === 'sports-trainer';
+      const sInt = isSportsBreathing ? clamp(sportsIntensityRef.current ?? 0.48, 0.24, 1.0) : 0;
+      const sportsBreathWave = isSportsBreathing
+        ? Math.sin((time / 1000) * (1.85 + sInt * 2.45))
+        : 0;
+      const sportsBreathLift = isSportsBreathing ? -sportsBreathWave * (2.6 + sInt * 5.2) : 0;
+      const sportsBreathScale = isSportsBreathing ? sportsBreathWave * (0.014 + sInt * 0.028) : 0;
+      const breathY = -(be.lung * 2.9 + be.bust * 0.9) + Math.sin(time / 2700) * 0.55 + sportsBreathLift;
+      const targetBreathScale = 1 + be.lung * 0.011 + be.belly * 0.004 + (isActivelyTalking ? sp.fastEnergy * 0.008 : 0) + sportsBreathScale;
 
       // Light, airy independent spring physics for forehead strands & wisps
       const wispBreeze = Math.sin(time / 1280 + 0.8) * 2.3 + Math.cos(time / 2100) * 1.15;
@@ -4431,7 +4488,70 @@ const Face: React.FC<FaceProps> = ({
         }
       }
 
-      const finalTargetShoulderY = targetShoulderY + danceShoulderY;
+      // Live Sports Trainer / Personal Mode full-body exercise engine
+      const sr = sportsRuntimeRef.current;
+      const isSportsTrainerActive =
+        curBodyCfg.modality === 'sports-trainer' &&
+        (curBodyCfg.sportsTrainerConfig?.isSimulating !== false) &&
+        (curBodyCfg.sportsTrainerConfig?.activeExercise ?? DEFAULT_SPORTS_TRAINER_CONFIG.activeExercise) !== 'rest';
+      let sportsFrame: SportsExerciseFrame | null = null;
+      const sportsTargetBlend = isSportsTrainerActive ? 1 : 0;
+      sr.blend = dtLerp(sr.blend, sportsTargetBlend, isSportsTrainerActive ? 0.26 : 0.14);
+      if (sr.blend < 0.004 && !isSportsTrainerActive) {
+        sr.blend = 0;
+        sr.showDumbbells = false;
+      }
+      if (isSportsTrainerActive) {
+        const sCfg = curBodyCfg.sportsTrainerConfig ?? DEFAULT_SPORTS_TRAINER_CONFIG;
+        const propEx = resolvedSportsExRef.current;
+        const sKey = `${sCfg.level}|${sCfg.goal}|${sCfg.activeExercise}|${propEx ?? ''}`;
+        const extEpoch = sportsSyncRef.current?.current;
+        if (sr.lastExerciseKey !== sKey) {
+          sr.lastExerciseKey = sKey;
+          sr.startedAt = extEpoch && extEpoch > 0 ? extEpoch : performance.now();
+          sr.autoIdx = 0;
+          sr.autoSwitchedAt = time;
+        }
+        let resolvedExId: SportsExerciseId = 'jumping-jacks';
+        if (propEx && propEx in SPORTS_EXERCISE_MAP) {
+          resolvedExId = propEx;
+        } else if (sCfg.activeExercise === 'auto') {
+          const plan = buildWorkoutPlan(sCfg.level, sCfg.goal);
+          if (plan.exercises.length > 0) {
+            if (time - sr.autoSwitchedAt >= 8500) {
+              sr.autoIdx = (sr.autoIdx + 1) % plan.exercises.length;
+              sr.autoSwitchedAt = time;
+            }
+            resolvedExId = plan.exercises[sr.autoIdx % plan.exercises.length].exercise.id;
+          }
+        } else if (sCfg.activeExercise in SPORTS_EXERCISE_MAP) {
+          resolvedExId = sCfg.activeExercise as SportsExerciseId;
+        }
+        sr.activeExId = resolvedExId;
+        sr.showDumbbells = Boolean(SPORTS_EXERCISE_MAP[resolvedExId]?.usesDumbbells) && sr.blend > 0.25;
+        sr.dumbbellScale = getExerciseDumbbellScale(resolvedExId, sCfg.level);
+        const nowMs = performance.now();
+        const elapsedSec =
+          extEpoch && extEpoch > 0
+            ? Math.max(0, (nowMs - extEpoch) / 1000)
+            : Math.max(0, (nowMs - sr.startedAt) / 1000);
+        sportsFrame = computeSportsExerciseFrame(
+          resolvedExId,
+          elapsedSec,
+          sCfg.tempoScale ?? 1.0,
+          curBodyCfg.gender === 'male'
+        );
+      } else {
+        sr.showDumbbells = false;
+        sr.dumbbellScale = 1;
+      }
+      const spBlend = sr.blend;
+      const offsetAlpha = sportsFrame && spBlend > 0.85 ? 0.72 : 0.24;
+      sr.offsetX = dtLerp(sr.offsetX, sportsFrame ? sportsFrame.bodyOffsetX * spBlend : 0, offsetAlpha);
+      sr.offsetY = dtLerp(sr.offsetY, sportsFrame ? sportsFrame.bodyOffsetY * spBlend : 0, offsetAlpha);
+
+      const finalTargetShoulderY =
+        targetShoulderY + danceShoulderY + (sportsFrame ? sportsFrame.shoulderDropY * spBlend : 0);
 
       // Re-seed autonomous posture, hip, knee & foot rhythm immediately if user toggles gender or personality
       if (bmt.lastGender !== curBodyCfg.gender || bmt.lastPersonality !== personalityMode) {
@@ -5297,34 +5417,129 @@ const Face: React.FC<FaceProps> = ({
       const finalKneeBendR = clamp(stanceKneeBendR + (isCrossedNow ? unlockedKneeR * 0.3 : unlockedKneeR) + actKneeR + playfulTalkBounce + danceKneeR, 0, 1);
       const hipTiltDy = bmt.currentHipMicro * (isMaleNow ? 0.05 : 0.34) + (finalKneeBendR - finalKneeBendL) * (isMaleNow ? 1.8 : 4.2);
 
+      const plantOffsetY = sportsFrame && sportsFrame.plantFeet ? sr.offsetY : 0;
+      const plantOffsetX = sportsFrame && sportsFrame.plantFeet ? sr.offsetX : 0;
+      const baseFloorY = rawTargetLegPose.floorY ?? 1028;
+      // Neutral shoulder-width athletic stance for sports mode (never inherits crossed idle poses!)
+      const sportsBaseKneeXL = 150 - baseLegHalf * 0.92;
+      const sportsBaseKneeXR = 150 + baseLegHalf * 0.92;
+      const sportsBaseAnkleXL = 150 - baseLegHalf * 0.96;
+      const sportsBaseAnkleXR = 150 + baseLegHalf * 0.96;
+      const sportsBaseKneeY = isMaleNow ? 779 : 781;
+      const sportsBaseAnkleY = isMaleNow ? 976 : 975;
+
       const targetLegPose: LegPoseState = {
         ...rawTargetLegPose,
-        hipYawDeg: targetHipYawDeg,
-        pelvisShiftX: stancePelvisShiftX,
-        leftHipOffsetY: stanceHipOffL - hipTiltDy + finalKneeBendL * (isMaleNow ? 1.4 : 2.6),
-        rightHipOffsetY: stanceHipOffR + hipTiltDy + finalKneeBendR * (isMaleNow ? 1.4 : 2.6),
-        leftKneeX: stanceKneeXL + (isCrossedNow ? kneeSwayFollow * 0.35 : kneeSwayFollow) + hipYawSin * (isCrossedNow ? 3.5 : isMaleNow ? 4.0 : 6.5) - finalKneeBendL * (isCrossedNow ? 1.2 : isMaleNow ? 1.8 : 3.2),
-        rightKneeX: stanceKneeXR + (isCrossedNow ? kneeSwayFollow * 0.35 : kneeSwayFollow) + hipYawSin * (isCrossedNow ? 3.5 : isMaleNow ? 4.0 : 6.5) + finalKneeBendR * (isCrossedNow ? 1.2 : isMaleNow ? 1.8 : 3.2),
-        leftKneeY: stanceKneeYL,
-        rightKneeY: stanceKneeYR,
-        leftAnkleX: stanceAnkleXL + (isCrossedNow ? 0 : actAnkleXL) + danceAnkleXL,
-        rightAnkleX: stanceAnkleXR + (isCrossedNow ? 0 : actAnkleXR) + danceAnkleXR,
-        leftAnkleY: stanceAnkleYL,
-        rightAnkleY: stanceAnkleYR,
-        leftKneeBend: finalKneeBendL,
-        rightKneeBend: finalKneeBendR,
+        hipYawDeg: sportsFrame
+          ? lerp(
+              targetHipYawDeg,
+              sportsFrame.torsoYaw * (sr.activeExId === 'trunk-twist' ? 0.08 : 0.16),
+              spBlend
+            )
+          : targetHipYawDeg,
+        pelvisShiftX: sportsFrame ? lerp(stancePelvisShiftX, 0, spBlend) : stancePelvisShiftX,
+        leftHipOffsetY: sportsFrame
+          ? lerp(stanceHipOffL - hipTiltDy + finalKneeBendL * (isMaleNow ? 1.4 : 2.6), sportsFrame.leftHipShift, spBlend)
+          : stanceHipOffL - hipTiltDy + finalKneeBendL * (isMaleNow ? 1.4 : 2.6),
+        rightHipOffsetY: sportsFrame
+          ? lerp(stanceHipOffR + hipTiltDy + finalKneeBendR * (isMaleNow ? 1.4 : 2.6), sportsFrame.rightHipShift, spBlend)
+          : stanceHipOffR + hipTiltDy + finalKneeBendR * (isMaleNow ? 1.4 : 2.6),
+        leftKneeX: sportsFrame
+          ? lerp(
+              stanceKneeXL +
+                (isCrossedNow ? kneeSwayFollow * 0.35 : kneeSwayFollow) +
+                hipYawSin * (isCrossedNow ? 3.5 : isMaleNow ? 4.0 : 6.5) -
+                finalKneeBendL * (isCrossedNow ? 1.2 : isMaleNow ? 1.8 : 3.2),
+              sportsBaseKneeXL + sportsFrame.leftKneeX - plantOffsetX * 0.45,
+              spBlend
+            )
+          : stanceKneeXL +
+            (isCrossedNow ? kneeSwayFollow * 0.35 : kneeSwayFollow) +
+            hipYawSin * (isCrossedNow ? 3.5 : isMaleNow ? 4.0 : 6.5) -
+            finalKneeBendL * (isCrossedNow ? 1.2 : isMaleNow ? 1.8 : 3.2),
+        rightKneeX: sportsFrame
+          ? lerp(
+              stanceKneeXR +
+                (isCrossedNow ? kneeSwayFollow * 0.35 : kneeSwayFollow) +
+                hipYawSin * (isCrossedNow ? 3.5 : isMaleNow ? 4.0 : 6.5) +
+                finalKneeBendR * (isCrossedNow ? 1.2 : isMaleNow ? 1.8 : 3.2),
+              sportsBaseKneeXR + sportsFrame.rightKneeX - plantOffsetX * 0.45,
+              spBlend
+            )
+          : stanceKneeXR +
+            (isCrossedNow ? kneeSwayFollow * 0.35 : kneeSwayFollow) +
+            hipYawSin * (isCrossedNow ? 3.5 : isMaleNow ? 4.0 : 6.5) +
+            finalKneeBendR * (isCrossedNow ? 1.2 : isMaleNow ? 1.8 : 3.2),
+        leftKneeY: sportsFrame
+          ? lerp(stanceKneeYL, sportsBaseKneeY + sportsFrame.leftKneeY - plantOffsetY * 0.55, spBlend)
+          : stanceKneeYL,
+        rightKneeY: sportsFrame
+          ? lerp(stanceKneeYR, sportsBaseKneeY + sportsFrame.rightKneeY - plantOffsetY * 0.55, spBlend)
+          : stanceKneeYR,
+        leftAnkleX: sportsFrame
+          ? lerp(
+              stanceAnkleXL + (isCrossedNow ? 0 : actAnkleXL) + danceAnkleXL,
+              sportsBaseAnkleXL + sportsFrame.leftAnkleX - plantOffsetX,
+              spBlend
+            )
+          : stanceAnkleXL + (isCrossedNow ? 0 : actAnkleXL) + danceAnkleXL,
+        rightAnkleX: sportsFrame
+          ? lerp(
+              stanceAnkleXR + (isCrossedNow ? 0 : actAnkleXR) + danceAnkleXR,
+              sportsBaseAnkleXR + sportsFrame.rightAnkleX - plantOffsetX,
+              spBlend
+            )
+          : stanceAnkleXR + (isCrossedNow ? 0 : actAnkleXR) + danceAnkleXR,
+        leftAnkleY: sportsFrame
+          ? lerp(stanceAnkleYL, sportsBaseAnkleY + sportsFrame.leftAnkleY - plantOffsetY, spBlend)
+          : stanceAnkleYL,
+        rightAnkleY: sportsFrame
+          ? lerp(stanceAnkleYR, sportsBaseAnkleY + sportsFrame.rightAnkleY - plantOffsetY, spBlend)
+          : stanceAnkleYR,
+        leftKneeBend: sportsFrame ? clamp(lerp(finalKneeBendL, sportsFrame.leftKneeBend, spBlend), 0, 1) : finalKneeBendL,
+        rightKneeBend: sportsFrame ? clamp(lerp(finalKneeBendR, sportsFrame.rightKneeBend, spBlend), 0, 1) : finalKneeBendR,
         leftToeLift: clamp(rawTargetLegPose.leftToeLift + actToeL + microToeL + danceToeL, 0, 1),
         rightToeLift: clamp(rawTargetLegPose.rightToeLift + actToeR + microToeR + danceToeR, 0, 1),
-        leftHeelLift: clamp(stanceHeelL + actHeelL + (isCrossedNow || isMaleNow ? 0 : unlockedKneeL * 0.24) + danceHeelL, 0, 1),
-        rightHeelLift: clamp(stanceHeelR + actHeelR + (isCrossedNow || isMaleNow ? 0 : unlockedKneeR * 0.24) + danceHeelR, 0, 1),
-        leftFootTurn: clamp(stanceFootTurnL + actTurnL + microFootTurnL + hipYawSin * (isMaleNow ? 0.12 : 0.20) + danceFootTurnL, -0.75, 0.75),
-        rightFootTurn: clamp(stanceFootTurnR + actTurnR + microFootTurnR + hipYawSin * (isMaleNow ? 0.12 : 0.20) + danceFootTurnR, -0.75, 0.75),
-        leftFootScaleY: stanceFootScaleYL,
-        rightFootScaleY: stanceFootScaleYR,
-        crossFrontLeg: stanceCrossFront,
-        floorY: rawTargetLegPose.floorY,
+        leftHeelLift: clamp(
+          (sportsFrame ? lerp(stanceHeelL, sportsFrame.leftHeelLift, spBlend) : stanceHeelL) +
+            actHeelL +
+            (isCrossedNow || isMaleNow ? 0 : unlockedKneeL * 0.24) +
+            danceHeelL,
+          0,
+          1
+        ),
+        rightHeelLift: clamp(
+          (sportsFrame ? lerp(stanceHeelR, sportsFrame.rightHeelLift, spBlend) : stanceHeelR) +
+            actHeelR +
+            (isCrossedNow || isMaleNow ? 0 : unlockedKneeR * 0.24) +
+            danceHeelR,
+          0,
+          1
+        ),
+        leftFootTurn: sportsFrame
+          ? lerp(
+              clamp(stanceFootTurnL + actTurnL + microFootTurnL + hipYawSin * (isMaleNow ? 0.12 : 0.20) + danceFootTurnL, -0.75, 0.75),
+              -0.16,
+              spBlend
+            )
+          : clamp(stanceFootTurnL + actTurnL + microFootTurnL + hipYawSin * (isMaleNow ? 0.12 : 0.20) + danceFootTurnL, -0.75, 0.75),
+        rightFootTurn: sportsFrame
+          ? lerp(
+              clamp(stanceFootTurnR + actTurnR + microFootTurnR + hipYawSin * (isMaleNow ? 0.12 : 0.20) + danceFootTurnR, -0.75, 0.75),
+              0.16,
+              spBlend
+            )
+          : clamp(stanceFootTurnR + actTurnR + microFootTurnR + hipYawSin * (isMaleNow ? 0.12 : 0.20) + danceFootTurnR, -0.75, 0.75),
+        leftFootScaleY: sportsFrame ? lerp(stanceFootScaleYL, sportsFrame.leftFootScaleY, spBlend) : stanceFootScaleYL,
+        rightFootScaleY: sportsFrame ? lerp(stanceFootScaleYR, sportsFrame.rightFootScaleY, spBlend) : stanceFootScaleYR,
+        crossFrontLeg: sportsFrame ? lerp(stanceCrossFront, 0, spBlend) : stanceCrossFront,
+        floorY: baseFloorY - plantOffsetY,
       };
-      const legAlpha = dtLerp(0, 1, de.activeKind || bmt.footAction !== 'none' ? (isMaleNow ? 0.11 : 0.14) : (isMaleNow ? 0.045 : 0.056));
+      const legAlpha = dtLerp(
+        0,
+        1,
+        sportsFrame ? 0.72 : de.activeKind || bmt.footAction !== 'none' ? (isMaleNow ? 0.11 : 0.14) : (isMaleNow ? 0.045 : 0.056)
+      );
       legPoseStateRef.current = lerpLegPoseState(legPoseStateRef.current, targetLegPose, legAlpha);
 
       const poseBaseYaw = getPoseBaseYaw(effectiveRestPose) * (userPose === 'relaxed' ? (isMaleNow ? 0.55 : 0.72) : 1);
@@ -5371,7 +5586,7 @@ const Face: React.FC<FaceProps> = ({
         danceTorsoYaw;
 
       const hasBodyYawOverride = hasBodyYawOverridePre;
-      const targetTorsoYaw = hasBodyYawOverride
+      const baseTargetTorsoYaw = hasBodyYawOverride
         ? clamp(
             (bodyYawOverrideRef.current as number) +
               (isSeatedNow ? seatedSwivelDeg * (Math.abs(bodyYawOverrideRef.current as number) > 55 ? 0.42 : 0.95) + gestureTurnBias * 0.32 : gestureTurnBias * 0.25),
@@ -5386,31 +5601,40 @@ const Face: React.FC<FaceProps> = ({
             -MAX_BODY_YAW,
             MAX_BODY_YAW
           );
+      const targetTorsoYaw = sportsFrame
+        ? clamp(lerp(baseTargetTorsoYaw, sportsFrame.torsoYaw, spBlend), -MAX_BODY_YAW, MAX_BODY_YAW)
+        : baseTargetTorsoYaw;
 
       const curTorsoYaw = smoothAnimRef.current.torsoYaw;
-      const targetShoulderTilt = (isMaleNow
-        ? sp.headTiltCurrent * 0.14 +
-          speechShoulderSway +
-          sentimentShoulderTilt * 0.55 +
-          poseBaseTilt -
-          curTorsoYaw * 0.045
-        : sp.headTiltCurrent * (0.28 + playfulFactor * 0.12 - seriousFactor * 0.10) +
-          speechShoulderSway +
-          sentimentShoulderTilt +
-          poseBaseTilt -
-          curTorsoYaw * 0.14 -
-          bmt.currentHipMicro * 0.15) + danceShoulderTilt;
+      const targetShoulderTilt =
+        (isMaleNow
+          ? sp.headTiltCurrent * 0.14 +
+            speechShoulderSway +
+            sentimentShoulderTilt * 0.55 +
+            poseBaseTilt -
+            curTorsoYaw * 0.045
+          : sp.headTiltCurrent * (0.28 + playfulFactor * 0.12 - seriousFactor * 0.10) +
+            speechShoulderSway +
+            sentimentShoulderTilt +
+            poseBaseTilt -
+            curTorsoYaw * 0.14 -
+            bmt.currentHipMicro * 0.15) +
+        danceShoulderTilt +
+        (sportsFrame ? sportsFrame.shoulderTilt * spBlend : 0);
 
-      const targetShoulderShiftX = (isMaleNow
-        ? Math.sin(time / 4500) * 0.95 * personalityEnergy +
-          Math.sin((sp.headYawCurrent * Math.PI) / 180) * 1.9 +
-          Math.sin((curTorsoYaw * Math.PI) / 180) * 1.8 +
-          (isActivelyTalking ? Math.sin(sp.headPhase * 0.45) * 1.0 * personalityEnergy : 0)
-        : Math.sin(time / 3200) * 2.4 * personalityEnergy +
-          Math.sin((sp.headYawCurrent * Math.PI) / 180) * 3.6 +
-          Math.sin((curTorsoYaw * Math.PI) / 180) * 3.4 -
-          bmt.currentHipMicro * 0.18 +
-          (isActivelyTalking ? Math.sin(sp.headPhase * 0.45) * 1.9 * personalityEnergy : 0)) + danceShoulderShiftX;
+      const targetShoulderShiftX =
+        (isMaleNow
+          ? Math.sin(time / 4500) * 0.95 * personalityEnergy +
+            Math.sin((sp.headYawCurrent * Math.PI) / 180) * 1.9 +
+            Math.sin((curTorsoYaw * Math.PI) / 180) * 1.8 +
+            (isActivelyTalking ? Math.sin(sp.headPhase * 0.45) * 1.0 * personalityEnergy : 0)
+          : Math.sin(time / 3200) * 2.4 * personalityEnergy +
+            Math.sin((sp.headYawCurrent * Math.PI) / 180) * 3.6 +
+            Math.sin((curTorsoYaw * Math.PI) / 180) * 3.4 -
+            bmt.currentHipMicro * 0.18 +
+            (isActivelyTalking ? Math.sin(sp.headPhase * 0.45) * 1.9 * personalityEnergy : 0)) +
+        danceShoulderShiftX +
+        (sportsFrame ? sportsFrame.shoulderShiftX * spBlend : 0);
 
       // 60fps Speech-Synced & Emotion-Aware 5-Finger Hand Gesture Choreographer
       const hc = handConfigRef.current;
@@ -7293,6 +7517,31 @@ const Face: React.FC<FaceProps> = ({
         }
       }
 
+      if (sportsFrame && spBlend > 0.02) {
+        const applySportsHand = (tgt: SingleHandState, pose: SportsExerciseFrame['leftHand']) => {
+          tgt.handMode = sr.showDumbbells ? 'dumbbell-grip' : 'standard';
+          tgt.opacity = 1;
+          tgt.x = lerp(tgt.x, pose.x, spBlend);
+          tgt.y = lerp(tgt.y, pose.y, spBlend);
+          tgt.rotate = lerp(tgt.rotate, pose.rotate, spBlend);
+          tgt.wristWave = lerp(tgt.wristWave, pose.wristWave, spBlend);
+          tgt.scale = lerp(tgt.scale, pose.scale, spBlend);
+          tgt.fingers = {
+            index: { curl: pose.curl, spread: pose.spread - 2, tipBendX: 0 },
+            middle: { curl: clamp(pose.curl + 0.03, 0, 1), spread: pose.spread * 0.4, tipBendX: 0 },
+            ring: { curl: clamp(pose.curl + 0.06, 0, 1), spread: pose.spread * 0.7 + 1, tipBendX: 0 },
+            pinky: { curl: clamp(pose.curl + 0.09, 0, 1), spread: pose.spread + 3, tipBendX: 0 },
+            thumb: { angle: pose.thumbAngle, curl: clamp(pose.curl * 0.72, 0.12, 0.92), oppose: pose.thumbOppose },
+            backView: pose.backView,
+          };
+        };
+        applySportsHand(handLeftTarget, sportsFrame.leftHand);
+        applySportsHand(handRightTarget, sportsFrame.rightHand);
+        faceCoopTarget.headPitch += sportsFrame.headPitch * spBlend;
+        faceCoopTarget.headTilt += sportsFrame.headTilt * spBlend;
+        faceCoopTarget.headYaw += sportsFrame.headYaw * spBlend;
+      }
+
       // Smoothly interpolate face-coordination channels driven by hand gestures (dt-normalized)
       const cLerp = clamp(1 - Math.pow(1 - 0.14, dt), 0.01, 0.94);
       he.faceCoop.headYaw = lerp(he.faceCoop.headYaw, faceCoopTarget.headYaw, cLerp);
@@ -7359,24 +7608,28 @@ const Face: React.FC<FaceProps> = ({
         vel: { x: number; y: number },
         restAnchor: { x: number; y: number }
       ) => {
+        const isSportsHandOverride = Boolean(sportsFrame && spBlend > 0.08);
         const isIdleAtRest = cur.opacity <= 0.02 && tgt.opacity <= 0.02;
         const isLoweringToRest = tgt.opacity <= 0.02 && !isIdleAtRest;
         const isStandardMode = (tgt.handMode ?? 'standard') === 'standard';
         // Start rotating into dorsal view ("girar em dorso") right from navel height ("altura do umbigo") BEFORE landing on thigh/rest
         const rawBelowNavel = clamp((cur.y - (navelWorldY - 22)) / 54, 0, 1);
         const belowNavelT = rawBelowNavel * rawBelowNavel * (3 - 2 * rawBelowNavel);
-        const enforceDorsalT = isStandardMode
-          ? isLoweringToRest
-            ? Math.max(belowNavelT, 0.35)
-            : belowNavelT
-          : 0;
+        const enforceDorsalT =
+          isStandardMode && !isSportsHandOverride
+            ? isLoweringToRest
+              ? Math.max(belowNavelT, 0.35)
+              : belowNavelT
+            : 0;
         // Hang slightly OUTWARD (never inward toward the belly) so rising/lowering dorsal hands never sweep fingers across the torso
         const naturalDownRot = side === 'left' ? -170 : 170;
-        const effTargetRot = isLoweringToRest
-          ? lerpAngleDeg(tgt.rotate, naturalDownRot, Math.max(0.55, belowNavelT))
-          : belowNavelT > 0.25 && cur.y > navelWorldY - 12
-            ? lerpAngleDeg(tgt.rotate, naturalDownRot, belowNavelT * 0.45)
-            : tgt.rotate;
+        const effTargetRot = isSportsHandOverride
+          ? tgt.rotate
+          : isLoweringToRest
+            ? lerpAngleDeg(tgt.rotate, naturalDownRot, Math.max(0.55, belowNavelT))
+            : belowNavelT > 0.25 && cur.y > navelWorldY - 12
+              ? lerpAngleDeg(tgt.rotate, naturalDownRot, belowNavelT * 0.45)
+              : tgt.rotate;
 
         if (isIdleAtRest) {
           // Stay locked to live resting wrist in natural downward dorsal orientation so starting any gesture launches cleanly
@@ -7389,17 +7642,26 @@ const Face: React.FC<FaceProps> = ({
           cur.scale = lerp(cur.scale, tgt.scale, hk);
           cur.wristWave = lerp(cur.wristWave, 0, hWristK);
         } else {
-          const [nx, nvx] = stepCriticallyDamped(cur.x, vel.x, tgt.x, wristOmega);
-          const [ny, nvy] = stepCriticallyDamped(cur.y, vel.y, tgt.y, wristOmega);
-          cur.x = nx;
-          cur.y = ny;
-          vel.x = nvx;
-          vel.y = nvy;
+          if (isSportsHandOverride && spBlend > 0.85) {
+            // Direct low-latency tracking so frontal hands match lateral biomechanics millisecond-for-millisecond
+            const spFollow = dtLerp(0, 1, 0.78);
+            cur.x = lerp(cur.x, tgt.x, spFollow);
+            cur.y = lerp(cur.y, tgt.y, spFollow);
+            vel.x = 0;
+            vel.y = 0;
+          } else {
+            const [nx, nvx] = stepCriticallyDamped(cur.x, vel.x, tgt.x, wristOmega);
+            const [ny, nvy] = stepCriticallyDamped(cur.y, vel.y, tgt.y, wristOmega);
+            cur.x = nx;
+            cur.y = ny;
+            vel.x = nvx;
+            vel.y = nvy;
+          }
           // Interpolate hand rotation strictly along the natural outward side when rising/lowering so fingers never point inward across the chest
           let rotDiff = effTargetRot - cur.rotate;
           while (rotDiff > 180) rotDiff -= 360;
           while (rotDiff < -180) rotDiff += 360;
-          if (Math.abs(rotDiff) > 80) {
+          if (!isSportsHandOverride && Math.abs(rotDiff) > 80) {
             if (side === 'left' && rotDiff > 0) rotDiff -= 360;
             if (side === 'right' && rotDiff < 0) rotDiff += 360;
           }
@@ -7457,20 +7719,23 @@ const Face: React.FC<FaceProps> = ({
       sa.headNodY = dtLerp(sa.headNodY, speechHeadNodY, 0.16);
       sa.shoulderBreathY = dtLerp(sa.shoulderBreathY, finalTargetShoulderY, 0.12);
       sa.shoulderBreathScale = dtLerp(sa.shoulderBreathScale, targetBreathScale, 0.12);
-      sa.shoulderShiftX = dtLerp(sa.shoulderShiftX, targetShoulderShiftX, 0.08);
-      sa.shoulderTilt = dtLerp(sa.shoulderTilt, targetShoulderTilt, 0.11);
+      const isSportsMotionNow = sr.blend > 0.08;
+      sa.shoulderShiftX = dtLerp(sa.shoulderShiftX, targetShoulderShiftX, isSportsMotionNow ? 0.22 : 0.08);
+      sa.shoulderTilt = dtLerp(sa.shoulderTilt, targetShoulderTilt, isSportsMotionNow ? 0.20 : 0.11);
       sa.torsoYaw = dtLerp(
         sa.torsoYaw,
         targetTorsoYaw,
-        hasBodyYawOverride
-          ? Math.abs(targetTorsoYaw - sa.torsoYaw) > 28
-            ? 0.095
+        isSportsMotionNow
+          ? 0.24
+          : hasBodyYawOverride
+            ? Math.abs(targetTorsoYaw - sa.torsoYaw) > 28
+              ? 0.095
+              : isSeatedNow
+                ? 0.085
+                : 0.14
             : isSeatedNow
-              ? 0.085
-              : 0.14
-          : isSeatedNow
-            ? 0.065
-            : 0.055
+              ? 0.065
+              : 0.055
       );
       sa.pupilX = dtLerp(sa.pupilX, targetsRef.current.pupilX, PUPIL_LERP_FACTOR);
       sa.pupilY = dtLerp(sa.pupilY, targetsRef.current.pupilY, PUPIL_LERP_FACTOR);
@@ -7481,13 +7746,16 @@ const Face: React.FC<FaceProps> = ({
         isActivelyTalking || useSyncedTimeline || curStatus === AgentStatus.SPEAKING;
       const minCommitMs = isLiveSpeechCommit
         ? 13.5
-        : he.activeKind !== null || isHoldingFoodProp
-          ? 110
-          : 155;
+        : sr.blend > 0.05
+          ? 22
+          : he.activeKind !== null || isHoldingFoodProp
+            ? 110
+            : 155;
       if (time - lastCommitTime >= minCommitMs) {
         lastCommitTime = time;
 
-        const shouldCommitBody = time - lastBodyCommitTime >= (isLiveSpeechCommit ? 95 : 135) || bodyCommitSeq === 0;
+        const shouldCommitBody =
+          time - lastBodyCommitTime >= (sr.blend > 0.05 ? 22 : isLiveSpeechCommit ? 95 : 135) || bodyCommitSeq === 0;
         if (shouldCommitBody) {
           lastBodyCommitTime = time;
           bodyCommitSeq += 1;
@@ -7545,7 +7813,8 @@ const Face: React.FC<FaceProps> = ({
             Math.abs(lp.rightToeLift - lastLegPoseRef.rightToeLift) > 0.005 ||
             Math.abs(lp.leftFootScaleY - lastLegPoseRef.leftFootScaleY) > 0.005 ||
             Math.abs(lp.rightFootScaleY - lastLegPoseRef.rightFootScaleY) > 0.005 ||
-            Math.abs(lp.crossFrontLeg - lastLegPoseRef.crossFrontLeg) > 0.005
+            Math.abs(lp.crossFrontLeg - lastLegPoseRef.crossFrontLeg) > 0.005 ||
+            Math.abs((lp.floorY ?? 1028) - (lastLegPoseRef.floorY ?? 1028)) > 0.08
           ) {
             lastLegPoseRef = { ...lp };
           }
@@ -7567,6 +7836,8 @@ const Face: React.FC<FaceProps> = ({
             bodyHeadYaw: sp.headYawCurrent,
             coffeeStandX: coffeeRuntimeRef.current.standX,
             coffeeStandY: coffeeRuntimeRef.current.standY,
+            sportsOffsetX: sportsRuntimeRef.current.offsetX,
+            sportsOffsetY: sportsRuntimeRef.current.offsetY,
           };
         }
 
@@ -7637,6 +7908,10 @@ const Face: React.FC<FaceProps> = ({
           coffeeCupSide: coffeeRuntimeRef.current.cupSide,
           coffeeCupTilt: coffeeRuntimeRef.current.cupTilt,
           coffeeCupAccent: coffeeRuntimeRef.current.cupAccent,
+          sportsOffsetX: sportsRuntimeRef.current.offsetX,
+          sportsOffsetY: sportsRuntimeRef.current.offsetY,
+          sportsDumbbellsActive: sportsRuntimeRef.current.showDumbbells,
+          sportsDumbbellScale: sportsRuntimeRef.current.dumbbellScale,
         });
       }
       } finally {
@@ -10567,12 +10842,19 @@ const Face: React.FC<FaceProps> = ({
       : Math.max(1.0, activeAvatarHeight);
 
   const viewBoxSpec = (() => {
+    const isSportsFull = config.modality === 'sports-trainer' && effectiveCamT > 0.85;
     const stops = [
       { t: 0, x: 14, y: 34, w: 272, h: 308 },
       { t: 0.25, x: -6, y: 24, w: 312, h: 416 },
       { t: 0.5, x: -18, y: 16, w: 336, h: 510 },
       { t: 0.75, x: -24, y: 12, w: 348, h: 660 },
-      { t: 1, x: -58, y: 12, w: 416, h: 1068 },
+      {
+        t: 1,
+        x: config.modality === 'sports-trainer' ? -128 : -58,
+        y: config.modality === 'sports-trainer' ? -64 : 12,
+        w: config.modality === 'sports-trainer' ? 556 : 416,
+        h: config.modality === 'sports-trainer' ? 1114 : 1068,
+      },
     ];
     let a = stops[0];
     let b = stops[stops.length - 1];
@@ -10585,8 +10867,10 @@ const Face: React.FC<FaceProps> = ({
     }
     const localT = b.t > a.t ? (effectiveCamT - a.t) / (b.t - a.t) : 0;
     const fullHeightWeight = clamp((effectiveCamT - 0.42) / 0.35, 0, 1);
-    const extraTopSvg = Math.max(0, (refMaxHeight - 1) * 975) * fullHeightWeight;
-    const extraSideSvg = Math.max(0, (refMaxHeight - 1) * 140) * fullHeightWeight;
+    const topMult = isSportsFull ? 520 : 975;
+    const sideMult = isSportsFull ? 105 : 140;
+    const extraTopSvg = Math.max(0, (refMaxHeight - 1) * topMult) * fullHeightWeight;
+    const extraSideSvg = Math.max(0, (refMaxHeight - 1) * sideMult) * fullHeightWeight;
     const x = lerp(a.x, b.x, localT) - extraSideSvg;
     const y = lerp(a.y, b.y, localT) - extraTopSvg;
     const w = lerp(a.w, b.w, localT) + extraSideSvg * 2;
@@ -10610,6 +10894,11 @@ const Face: React.FC<FaceProps> = ({
   const heightScaleTransform =
     Math.abs(activeAvatarHeight - 1) > 0.002
       ? `translate(150 ${heightAnchorY.toFixed(1)}) scale(${activeAvatarHeight.toFixed(4)}) translate(-150 ${(-heightAnchorY).toFixed(1)})`
+      : undefined;
+  const activeHeadScale = clamp(config.headScale ?? 1, 0.60, 1.12);
+  const headScaleTransform =
+    Math.abs(activeHeadScale - 1) > 0.003
+      ? `translate(150 256) scale(${activeHeadScale.toFixed(4)}) translate(-150 -256)`
       : undefined;
 
   // Memoize ~200 static <defs> nodes (all 10 patterns, static gradients, hair clip & fade mask) so React never diffs them during speech!
@@ -11094,10 +11383,33 @@ const Face: React.FC<FaceProps> = ({
         />
       )}
 
-      {/* Physical Height Scaling + Stand-up Coffee Break Motion (StudioChair remains solidly grounded!) */}
-      <g transform={Math.abs(coffeeStandX) > 0.05 || Math.abs(coffeeStandY) > 0.05 ? `translate(${coffeeStandX.toFixed(1)} ${coffeeStandY.toFixed(1)})` : undefined}>
+      {/* Grounded gym floor mat & dynamic contact shadow (outside jump transform so airborne jumps read clearly) */}
+      {config.modality === 'sports-trainer' && !isSeatedScene && effectiveCamT > 0.78 && (() => {
+        const airLift = Math.max(0, -sportsOffsetY);
+        const shadowRx = clamp(128 - airLift * 1.1, 62, 134);
+        const shadowRy = clamp(13 - airLift * 0.1, 6, 13);
+        const shadowOpacity = clamp(0.46 - airLift * 0.0055, 0.14, 0.46);
+        return (
+          <g pointerEvents="none">
+            <rect x="-112" y="1026" width="524" height="10" rx="5" fill="#0F172A" stroke="#14B8A6" strokeWidth="1.2" opacity="0.72" />
+            <line x1="-106" y1="1028" x2="406" y2="1028" stroke="#2DD4BF" strokeWidth="1" opacity="0.45" />
+            <ellipse
+              cx={(150 + sportsOffsetX * 0.65).toFixed(1)}
+              cy="1031"
+              rx={shadowRx.toFixed(1)}
+              ry={shadowRy.toFixed(1)}
+              fill="#020617"
+              opacity={shadowOpacity.toFixed(2)}
+            />
+          </g>
+        );
+      })()}
+
+      {/* Physical Height Scaling + Stand-up Coffee Break & Sports Exercise Motion (StudioChair remains solidly grounded!) */}
+      <g transform={Math.abs(coffeeStandX + sportsOffsetX) > 0.05 || Math.abs(coffeeStandY + sportsOffsetY) > 0.05 ? `translate(${(coffeeStandX + sportsOffsetX).toFixed(1)} ${(coffeeStandY + sportsOffsetY).toFixed(1)})` : undefined}>
       <g transform={heightScaleTransform}>
       {/* Hair Back rendered BEHIND neck & shoulders with secondary sway physics and opposite 3D yaw + pitch parallax */}
+      <g transform={headScaleTransform}>
       <g transform={`translate(${(shoulderShiftX * 0.88 + headTurnShiftX + torsoNeckShiftX).toFixed(2)} ${(headNodY + headTurnDropY + shoulderBreathY * 0.90).toFixed(2)}) rotate(${headTilt.toFixed(2)} 150 155)`}>
         <g transform={`translate(${(150 + backHairYawShiftX).toFixed(2)} ${(155 + backHairPitchShiftY).toFixed(2)}) scale(${backHairYawScaleX.toFixed(4)} ${backHairPitchScaleY.toFixed(4)}) translate(-150 -155)`}>
           <g transform={`rotate(${backHairAngle.toFixed(2)} 150 78) translate(${(backHairAngle * 0.55).toFixed(2)} 0)`}>
@@ -11108,6 +11420,7 @@ const Face: React.FC<FaceProps> = ({
             </g>
           </g>
         </g>
+      </g>
       </g>
 
       {/* Animated Full-Body Torso, Shoulders, Arms, Clothing, Grounded Legs & Feet (memo-skipped on pure 60fps lip-sync frames!) */}
@@ -11193,6 +11506,7 @@ const Face: React.FC<FaceProps> = ({
         );
       })()}
 
+      <g transform={headScaleTransform}>
       <g transform={`translate(${(shoulderShiftX * 0.88 + headTurnShiftX + torsoNeckShiftX).toFixed(2)} ${(headNodY + headTurnDropY + shoulderBreathY * 0.90).toFixed(2)}) rotate(${headTilt.toFixed(2)} 150 155)`}>
         {/* Far / frontal ears rendered behind the face silhouette */}
         {showEars && (
@@ -13366,6 +13680,7 @@ const Face: React.FC<FaceProps> = ({
       </g>
       </g>
       </g>
+      </g>
 
       {/* Studio Chair foreground armrests or TV Broadcast Desk in front of lap/legs, behind gesturing hands (never scaled by avatarHeight!) */}
       {isSeatedScene && (
@@ -13396,8 +13711,8 @@ const Face: React.FC<FaceProps> = ({
         />
       )}
 
-      {/* Expressive speech-synced & emotion-aware hand gestures (scaled 1:1 with avatar height + stand-up coffee break motion) */}
-      <g transform={Math.abs(coffeeStandX) > 0.05 || Math.abs(coffeeStandY) > 0.05 ? `translate(${coffeeStandX.toFixed(1)} ${coffeeStandY.toFixed(1)})` : undefined}>
+      {/* Expressive speech-synced & emotion-aware hand gestures (scaled 1:1 with avatar height + stand-up coffee break & sports exercise motion) */}
+      <g transform={Math.abs(coffeeStandX + sportsOffsetX) > 0.05 || Math.abs(coffeeStandY + sportsOffsetY) > 0.05 ? `translate(${(coffeeStandX + sportsOffsetX).toFixed(1)} ${(coffeeStandY + sportsOffsetY).toFixed(1)})` : undefined}>
       <g transform={heightScaleTransform}>
       <HandGestures
         uid={uid}
@@ -13424,6 +13739,8 @@ const Face: React.FC<FaceProps> = ({
         shoulderBreathY={shoulderBreathY}
         shoulderBreathScale={shoulderBreathScale}
         shoulderTilt={shoulderTilt}
+        sportsDumbbellsActive={sportsDumbbellsActive}
+        sportsDumbbellScale={sportsDumbbellScale}
       />
 
       {/* Hand-locked steaming porcelain coffee cup held directly inside the reporter's real hand during coffee_sip */}
@@ -13453,6 +13770,8 @@ const Face: React.FC<FaceProps> = ({
           </g>
         );
       })()}
+
+      {/* Rubber hex dumbbells are now rendered seamlessly inside HandGestures ('dumbbell-grip' mode) to eliminate double-hand overlap */}
 
       {/* Modality Interactive Prop (pizza, burger, brigadeiro box, renovation kit, technical tablet) */}
       {config.modality && config.modality !== 'general' && (

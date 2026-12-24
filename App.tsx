@@ -18,9 +18,21 @@ import {
   PaymentMethod,
   SavedAvatarModel,
   SharedAvatarRecord,
+  SportsExerciseId,
+  SportsViewMode,
   StudyMaterial,
 } from './types';
+import {
+  DEFAULT_SPORTS_TRAINER_CONFIG,
+  FITNESS_LEVEL_OPTIONS,
+  SPORTS_EXERCISE_REPERTOIRE,
+  buildWorkoutPlan,
+  getExerciseWeightLabel,
+  getSportsExerciseById,
+  getSportsIntensity,
+} from './utils/sportsRepertoire';
 import Face from './components/Face';
+import SportsSideView from './components/SportsSideView';
 import LiveCityVideoBackdrop from './components/LiveCityVideoBackdrop';
 import NewsImageMonitor from './components/NewsImageMonitor';
 import TalkShowStage from './components/TalkShowStage';
@@ -302,6 +314,262 @@ function App(): ReactElement {
   const [latestConfirmedOrder, setLatestConfirmedOrder] = useState<OrderRecord | null>(null);
   const [isExtractingOrder, setIsExtractingOrder] = useState(false);
   const [guestUsage, setGuestUsage] = useState<LocalGuestUsage>(() => loadGuestUsage());
+  const [sportsAutoIdx, setSportsAutoIdx] = useState<number>(0);
+  const [sportsPhase, setSportsPhase] = useState<'awaiting-level' | 'prep' | 'active' | 'rest'>('prep');
+  const sportsPhaseRef = useRef<'awaiting-level' | 'prep' | 'active' | 'rest'>('prep');
+  sportsPhaseRef.current = sportsPhase;
+  const [sportsSet, setSportsSet] = useState<number>(1);
+  const [sportsRep, setSportsRep] = useState<number>(1);
+  const sportsSyncStartMsRef = useRef<number>(0);
+  const sportsTotalSets = 3;
+  const sportsTargetReps = 4;
+
+  // Single source of truth for which exercise is executing RIGHT NOW (Front, Side, HUD, and Sofia's voice!)
+  const sportsCfgNow = avatarConfig.sportsTrainerConfig ?? DEFAULT_SPORTS_TRAINER_CONFIG;
+  const sportsAutoPlan =
+    avatarConfig.modality === 'sports-trainer' && sportsCfgNow.activeExercise === 'auto'
+      ? buildWorkoutPlan(sportsCfgNow.level, sportsCfgNow.goal)
+      : null;
+  const resolvedSportsExId: SportsExerciseId | null =
+    avatarConfig.modality !== 'sports-trainer' || sportsCfgNow.activeExercise === 'rest'
+      ? null
+      : sportsCfgNow.activeExercise === 'auto'
+        ? sportsAutoPlan && sportsAutoPlan.exercises.length > 0
+          ? sportsAutoPlan.exercises[sportsAutoIdx % sportsAutoPlan.exercises.length].exercise.id
+          : 'jumping-jacks'
+        : sportsCfgNow.activeExercise;
+  const resolvedSportsExRef = useRef<SportsExerciseId | null>(resolvedSportsExId);
+  resolvedSportsExRef.current = resolvedSportsExId;
+  const lastSyncedSportsKeyRef = useRef<string>('');
+  const effectiveSportsPhase: 'awaiting-level' | 'prep' | 'active' | 'rest' =
+    sportsCfgNow.activeExercise === 'rest' ? 'rest' : sportsPhase;
+  const sportsPhaseAvatarConfig: AvatarConfig = (() => {
+    if (avatarConfig.modality !== 'sports-trainer') return avatarConfig;
+    const baseCfg = avatarConfig.sportsTrainerConfig ?? DEFAULT_SPORTS_TRAINER_CONFIG;
+    if (effectiveSportsPhase === 'active') return avatarConfig;
+    return {
+      ...avatarConfig,
+      sportsTrainerConfig: {
+        ...baseCfg,
+        activeExercise: 'rest',
+      },
+    };
+  })();
+  const lastSyncedSportsExRef = useRef<SportsExerciseId | null>(null);
+
+  // Reset to calm resting preparation stance whenever switching exercise, mode, level, or goal
+  useEffect(() => {
+    if (sportsPhaseRef.current === 'awaiting-level' && avatarConfig.modality === 'sports-trainer') {
+      return;
+    }
+    setSportsAutoIdx(0);
+    setSportsSet(1);
+    setSportsRep(1);
+    setSportsPhase(sportsCfgNow.activeExercise === 'rest' ? 'rest' : 'prep');
+  }, [avatarConfig.modality, sportsCfgNow.activeExercise, sportsCfgNow.goal, sportsCfgNow.level]);
+
+  const lastCountedRepKeyRef = useRef<string>('');
+  const modelTurnOpenRef = useRef<boolean>(false);
+  const lastSpeechEndedAtRef = useRef<number>(0);
+  const statusRef = useRef<AgentStatus>(status);
+  statusRef.current = status;
+
+  const isSofiaSpeakingNow = () =>
+    modelTurnOpenRef.current ||
+    audioSourcesRef.current.size > 0 ||
+    statusRef.current === AgentStatus.SPEAKING ||
+    statusRef.current === AgentStatus.THINKING;
+
+  const sportsWorkoutIntensity = getSportsIntensity(
+    sportsCfgNow.level,
+    resolvedSportsExId,
+    effectiveSportsPhase,
+    sportsSet,
+    sportsRep
+  );
+
+  // Synchronized NON-INTERRUPTING workout progression:
+  // Always lets Sofia finish naming & explaining the exercise mechanics/positioning before starting reps!
+  useEffect(() => {
+    if (
+      avatarConfig.modality !== 'sports-trainer' ||
+      sportsCfgNow.activeExercise === 'rest' ||
+      sportsCfgNow.isSimulating === false ||
+      effectiveSportsPhase === 'awaiting-level' ||
+      !resolvedSportsExId
+    ) {
+      return;
+    }
+    const exObj = getSportsExerciseById(resolvedSportsExId);
+    const speed = Math.max(0.55, Math.min(1.65, sportsCfgNow.tempoScale ?? 1.0));
+    const repMs = Math.max(1750, Math.round(((exObj?.cycleSec ?? 2.4) / speed) * 1000));
+    const phaseEnteredAt = Date.now();
+
+    if (effectiveSportsPhase === 'prep') {
+      const minPrepMs = sportsSet === 1 ? 4200 : 2200;
+      const maxPrepMs = sportsSet === 1 ? 24000 : 11000;
+      const pollId = window.setInterval(() => {
+        const elapsed = Date.now() - phaseEnteredAt;
+        const quietMs = lastSpeechEndedAtRef.current > 0 ? Date.now() - lastSpeechEndedAtRef.current : elapsed;
+        const doneSpeaking = !isSofiaSpeakingNow() && quietMs >= 650;
+        if ((elapsed >= minPrepMs && doneSpeaking) || elapsed >= maxPrepMs) {
+          window.clearInterval(pollId);
+          lastCountedRepKeyRef.current = '';
+          sportsSyncStartMsRef.current = performance.now();
+          setSportsRep(1);
+          setSportsPhase('active');
+        }
+      }, 220);
+      return () => window.clearInterval(pollId);
+    }
+
+    if (effectiveSportsPhase === 'rest') {
+      const minRestMs = 3800;
+      const maxRestMs = 15000;
+      const pollId = window.setInterval(() => {
+        const elapsed = Date.now() - phaseEnteredAt;
+        const quietMs = lastSpeechEndedAtRef.current > 0 ? Date.now() - lastSpeechEndedAtRef.current : elapsed;
+        const doneSpeaking = !isSofiaSpeakingNow() && quietMs >= 800;
+        if ((elapsed >= minRestMs && doneSpeaking) || elapsed >= maxRestMs) {
+          window.clearInterval(pollId);
+          if (sportsCfgNow.activeExercise === 'auto') {
+            const planLen = buildWorkoutPlan(sportsCfgNow.level, sportsCfgNow.goal).exercises.length;
+            if (sportsSet < sportsTotalSets) {
+              setSportsSet((s) => s + 1);
+            } else {
+              setSportsSet(1);
+              if (planLen > 1) setSportsAutoIdx((prev) => (prev + 1) % planLen);
+            }
+          } else {
+            setSportsSet((s) => (s % sportsTotalSets) + 1);
+          }
+          setSportsRep(1);
+          setSportsPhase('prep');
+        }
+      }, 240);
+      return () => window.clearInterval(pollId);
+    }
+
+    // Active rep counter (1, 2, 3, 4) — only triggers spoken cue when previous word finished!
+    sportsSyncStartMsRef.current = performance.now();
+    const sendRepCue = (repNum: number) => {
+      const key = `${resolvedSportsExId}|${sportsSet}|${repNum}`;
+      if (lastCountedRepKeyRef.current === key) return;
+      if (isSofiaSpeakingNow()) return;
+      lastCountedRepKeyRef.current = key;
+      const ws = wsRef.current;
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        try {
+          ws.send(
+            JSON.stringify({
+              type: 'sportsRepCount',
+              repNumber: repNum,
+              targetReps: sportsTargetReps,
+            })
+          );
+        } catch {
+          // Ignore closed socket race
+        }
+      }
+    };
+    sendRepCue(1);
+    const id = window.setInterval(() => {
+      setSportsRep((prev) => {
+        if (prev >= sportsTargetReps) {
+          setSportsPhase('rest');
+          return prev;
+        }
+        const nextRep = prev + 1;
+        sendRepCue(nextRep);
+        return nextRep;
+      });
+    }, repMs);
+    return () => window.clearInterval(id);
+  }, [
+    avatarConfig.modality,
+    effectiveSportsPhase,
+    resolvedSportsExId,
+    sportsCfgNow.activeExercise,
+    sportsCfgNow.goal,
+    sportsCfgNow.isSimulating,
+    sportsCfgNow.level,
+    sportsCfgNow.tempoScale,
+    sportsSet,
+  ]);
+
+  // Keep the active Gemini Live session synchronized whenever exercise, phase (awaiting-level/prep/active/rest), or set changes!
+  useEffect(() => {
+    const ws = wsRef.current;
+    if (!ws || ws.readyState !== WebSocket.OPEN || avatarConfig.modality !== 'sports-trainer') {
+      return;
+    }
+    const syncKey = `${resolvedSportsExId ?? 'rest'}|${effectiveSportsPhase}|${sportsSet}`;
+    if (lastSyncedSportsKeyRef.current === syncKey) {
+      return;
+    }
+    const hadPrev = lastSyncedSportsKeyRef.current !== '';
+    lastSyncedSportsKeyRef.current = syncKey;
+    lastSyncedSportsExRef.current = resolvedSportsExId;
+    const nextSt = {
+      ...DEFAULT_SPORTS_TRAINER_CONFIG,
+      ...(avatarConfig.sportsTrainerConfig ?? {}),
+    };
+    const exObj = resolvedSportsExId ? getSportsExerciseById(resolvedSportsExId) : null;
+    const plan = buildWorkoutPlan(nextSt.level, nextSt.goal);
+    const nextExObj =
+      nextSt.activeExercise === 'auto' && plan.exercises.length > 0
+        ? sportsSet < sportsTotalSets
+          ? exObj
+          : plan.exercises[(sportsAutoIdx + 1) % plan.exercises.length].exercise
+        : exObj;
+    const announceText = !hadPrev
+      ? undefined
+      : effectiveSportsPhase === 'prep' && exObj
+        ? sportsSet === 1
+          ? `[SINCRONIA DA TELA] Você está na POSIÇÃO DE DESCANSO antes de começar "${exObj.name}" (${nextSt.level}). Fale sem pressa em 2 a 3 frases completas: 1) diga claramente que vamos executar "${exObj.name}", 2) explique a mecânica do movimento (${exObj.shortCue}) e o posicionamento corporal (${exObj.postureTips.join(' ')}), 3) avise que vamos iniciar a Série 1 de ${sportsTotalSets}!`
+          : `[SINCRONIA DA TELA] Em POSIÇÃO DE DESCANSO preparando para a Série ${sportsSet} de ${sportsTotalSets} de "${exObj.name}". Avise em 1 frase completa: "Respira fundo... Série ${sportsSet} de ${sportsTotalSets} de ${exObj.name}, postura firme, vamos lá!"`
+        : effectiveSportsPhase === 'rest'
+          ? `[SINCRONIA DA TELA] Série ${sportsSet} de ${sportsTotalSets} concluída! Agora você está em DESCANSO ATIVO recuperando o fôlego. Parabenize em 1 frase animada, oriente respiração funda (inspira pelo nariz e solta pela boca) e antecipe ${
+              sportsSet < sportsTotalSets
+                ? `a Série ${sportsSet + 1} de ${sportsTotalSets} de "${exObj?.name ?? 'exercício'}"`
+                : `o próximo exercício: "${nextExObj?.name ?? 'próximo bloco'}"`
+            }.`
+          : undefined;
+    if (announceText) {
+      modelTurnOpenRef.current = true;
+    }
+    try {
+      ws.send(
+        JSON.stringify({
+          type: 'updateSportsTrainerConfig',
+          sportsTrainerConfig: nextSt,
+          resolvedExerciseId: effectiveSportsPhase === 'active' ? resolvedSportsExId : null,
+          sportsSetState: {
+            phase: effectiveSportsPhase,
+            setNumber: sportsSet,
+            totalSets: sportsTotalSets,
+            repNumber: effectiveSportsPhase === 'active' ? sportsRep : undefined,
+            targetReps: sportsTargetReps,
+            nextExerciseName: nextExObj?.name ?? null,
+          },
+          announceExercise: Boolean(announceText),
+          announceText,
+          exerciseName: exObj?.name,
+        })
+      );
+    } catch {
+      // Ignore closed socket race
+    }
+  }, [
+    avatarConfig.modality,
+    avatarConfig.sportsTrainerConfig,
+    effectiveSportsPhase,
+    resolvedSportsExId,
+    sportsAutoIdx,
+    sportsRep,
+    sportsSet,
+    status,
+  ]);
 
   const authUserRef = useRef<User | null>(null);
   const activeSharedAvatarRef = useRef<SharedAvatarRecord | null>(null);
@@ -1378,6 +1646,8 @@ function App(): ReactElement {
           newsCustomTopic: curCfg.newsCustomTopic ?? '',
           regionId: curCfg.regionId ?? 'sp-paulista',
           speechLanguage: curCfg.speechLanguage ?? 'pt-BR',
+          sportsTrainerConfig: curCfg.sportsTrainerConfig,
+          resolvedSportsExerciseId: resolvedSportsExRef.current,
         },
         isReconnect,
         resumptionHandle: isReconnect ? resumptionHandleRef.current ?? undefined : undefined,
@@ -1475,6 +1745,7 @@ function App(): ReactElement {
 
         case 'audio': {
           if (msg.data) {
+            modelTurnOpenRef.current = true;
             await scheduleAudioChunk(msg.data);
           }
           break;
@@ -1484,6 +1755,35 @@ function App(): ReactElement {
           if (msg.text) {
             currentInputTranscriptionRef.current += msg.text;
             schedulePartialTranscript({ speaker: 'user', text: currentInputTranscriptionRef.current });
+            if (avatarConfigRef.current.modality === 'sports-trainer' && sportsPhaseRef.current === 'awaiting-level') {
+              const norm = currentInputTranscriptionRef.current
+                .toLowerCase()
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '');
+              const pickedLevel = norm.includes('avancad')
+                ? 'avancado'
+                : norm.includes('intermediar')
+                  ? 'intermediario'
+                  : norm.includes('iniciant')
+                    ? 'iniciante'
+                    : null;
+              if (pickedLevel) {
+                const lvOpt = FITNESS_LEVEL_OPTIONS.find((o) => o.id === pickedLevel) ?? FITNESS_LEVEL_OPTIONS[0];
+                setAvatarConfig((prev) => ({
+                  ...prev,
+                  sportsTrainerConfig: {
+                    ...DEFAULT_SPORTS_TRAINER_CONFIG,
+                    ...(prev.sportsTrainerConfig ?? {}),
+                    level: lvOpt.id,
+                    tempoScale: lvOpt.defaultTempo,
+                  },
+                }));
+                setSportsAutoIdx(0);
+                setSportsSet(1);
+                setSportsRep(1);
+                setSportsPhase('prep');
+              }
+            }
           }
           break;
         }
@@ -1599,6 +1899,8 @@ function App(): ReactElement {
         }
 
         case 'interrupted': {
+          modelTurnOpenRef.current = false;
+          lastSpeechEndedAtRef.current = Date.now();
           stopPlayback();
           if (currentOutputTranscriptionRef.current) {
             const finalModelText = currentOutputTranscriptionRef.current;
@@ -1614,6 +1916,8 @@ function App(): ReactElement {
         }
 
         case 'turnComplete': {
+          modelTurnOpenRef.current = false;
+          lastSpeechEndedAtRef.current = Date.now();
           const userText = currentInputTranscriptionRef.current.trim();
           const modelText = currentOutputTranscriptionRef.current.trim();
 
@@ -1727,7 +2031,19 @@ function App(): ReactElement {
     ]);
 
     await stopConversation();
-    pendingStudyPromptRef.current = initialPrompt ?? null;
+    if (avatarConfigRef.current.modality === 'sports-trainer') {
+      lastSyncedSportsKeyRef.current = '';
+      lastCountedRepKeyRef.current = '';
+      setSportsAutoIdx(0);
+      setSportsSet(1);
+      setSportsRep(1);
+      setSportsPhase('awaiting-level');
+      pendingStudyPromptRef.current =
+        initialPrompt ??
+        '[INÍCIO DO TREINO] Cumprimente de forma animada em 1 frase curta e pergunte qual é o nível de treino do aluno hoje: Iniciante, Intermediário ou Avançado. Aguarde a resposta antes de começar os exercícios!';
+    } else {
+      pendingStudyPromptRef.current = initialPrompt ?? null;
+    }
     isClosingIntentionallyRef.current = false;
     setErrorMessage('');
     setCameraMessage('');
@@ -1880,7 +2196,39 @@ function App(): ReactElement {
   const handleSaveAvatarConfig = (newConfig: AvatarConfig) => {
     setAvatarConfig(newConfig);
     localStorage.setItem('avatarConfig', JSON.stringify(newConfig));
+    if (newConfig.modality === 'sports-trainer' && cameraHeight < 0.92) {
+      setCameraHeight(1);
+    }
     syncEmotionalToneToLive(newConfig.emotionalTone ?? 0.55);
+    if (
+      newConfig.modality === 'sports-trainer' &&
+      wsRef.current &&
+      wsRef.current.readyState === WebSocket.OPEN
+    ) {
+      const nextSt = {
+        ...DEFAULT_SPORTS_TRAINER_CONFIG,
+        ...(newConfig.sportsTrainerConfig ?? {}),
+      };
+      const resolvedForInit: SportsExerciseId | null =
+        nextSt.activeExercise === 'rest'
+          ? null
+          : nextSt.activeExercise === 'auto'
+            ? buildWorkoutPlan(nextSt.level, nextSt.goal).exercises[0]?.exercise.id ?? 'jumping-jacks'
+            : nextSt.activeExercise;
+      lastSyncedSportsExRef.current = resolvedForInit;
+      try {
+        wsRef.current.send(
+          JSON.stringify({
+            type: 'updateSportsTrainerConfig',
+            sportsTrainerConfig: nextSt,
+            resolvedExerciseId: resolvedForInit,
+            announceExercise: false,
+          })
+        );
+      } catch {
+        // Ignore closed socket race
+      }
+    }
     setIsCustomizerOpen(false);
   };
 
@@ -2637,8 +2985,8 @@ function App(): ReactElement {
               )}
             </button>
 
-            {/* Interactive Catalog & Key Points button for Commercial/Training Modalities or Shared Client Links (hidden in Reporter/Sports Broadcast modes) */}
-            {(activeSharedAvatar || (avatarConfig.modality && avatarConfig.modality !== 'general' && !isBroadcastMode)) && (
+            {/* Interactive Catalog & Key Points button for Commercial/Training Modalities or Shared Client Links (hidden in Reporter/Sports/Personal modes) */}
+            {(activeSharedAvatar || (avatarConfig.modality && avatarConfig.modality !== 'general' && avatarConfig.modality !== 'sports-trainer' && !isBroadcastMode)) && (
               <button
                 type="button"
                 onClick={() => setIsLeadDrawerOpen(true)}
@@ -2765,31 +3113,83 @@ function App(): ReactElement {
         <div className="relative flex-1 min-h-0 w-full flex items-end justify-center overflow-hidden z-10 pointer-events-none">
           <div
             style={soloCameraTransformStyle}
-            className={`h-full max-h-full flex items-end justify-center will-change-transform ${
+            className={`h-full max-h-full flex items-end justify-center gap-2 sm:gap-4 will-change-transform ${
               soloCameraTransition === 'cut'
                 ? 'transition-transform duration-200 ease-out'
                 : 'transition-transform duration-700 ease-out'
             }`}
           >
-            <Face
-              status={status}
-              sentiment={sentiment}
-              analyserRef={analyserNodeRef}
-              outputAudioContextRef={outputAudioContextRef}
-              config={effectiveSoloConfig}
-              mouseTargetRef={mouseTargetRef}
-              isCameraOn={isCameraOn}
-              size={680}
-              cameraHeight={cameraHeight}
-              handGestureTrigger={broadcastHandTrigger}
-              microExpressionTrigger={broadcastMicroTrigger}
-              latestContextText={
-                broadcastReport?.script ||
-                partialTranscript?.text ||
-                (transcript.length > 0 ? transcript[transcript.length - 1].text : '')
-              }
-              className="pointer-events-auto h-full max-h-full w-auto max-w-[98vw]"
-            />
+            {avatarConfig.modality === 'sports-trainer' ? (() => {
+              const sView: SportsViewMode = avatarConfig.sportsTrainerConfig?.viewMode ?? 'split';
+              const showFront = sView === 'front' || sView === 'split';
+              const showSide = sView === 'side' || sView === 'split';
+              return (
+                <>
+                  {showFront && (
+                    <Face
+                      status={status}
+                      sentiment={sentiment}
+                      analyserRef={analyserNodeRef}
+                      outputAudioContextRef={outputAudioContextRef}
+                      config={sportsPhaseAvatarConfig}
+                      mouseTargetRef={mouseTargetRef}
+                      isCameraOn={isCameraOn}
+                      size={sView === 'front' ? 780 : 660}
+                      cameraHeight={cameraHeight}
+                      handGestureTrigger={broadcastHandTrigger}
+                      microExpressionTrigger={broadcastMicroTrigger}
+                      resolvedExerciseId={effectiveSportsPhase === 'active' ? resolvedSportsExId : null}
+                      sportsIntensity={sportsWorkoutIntensity}
+                      sportsSyncStartMsRef={sportsSyncStartMsRef}
+                      latestContextText={
+                        broadcastReport?.script ||
+                        partialTranscript?.text ||
+                        (transcript.length > 0 ? transcript[transcript.length - 1].text : '')
+                      }
+                      className={`pointer-events-auto h-full max-h-full w-auto ${
+                        sView === 'split' ? 'max-w-[52vw]' : 'max-w-[99vw]'
+                      }`}
+                    />
+                  )}
+                  {showSide && (
+                    <SportsSideView
+                      config={avatarConfig}
+                      resolvedExerciseId={effectiveSportsPhase === 'active' ? resolvedSportsExId : null}
+                      sportsPhase={effectiveSportsPhase}
+                      setNumber={sportsSet}
+                      totalSets={sportsTotalSets}
+                      repNumber={sportsRep}
+                      targetReps={sportsTargetReps}
+                      intensity={sportsWorkoutIntensity}
+                      sportsSyncStartMsRef={sportsSyncStartMsRef}
+                      className={`pointer-events-auto h-full max-h-full w-auto ${
+                        sView === 'split' ? 'max-w-[46vw]' : 'max-w-[92vw]'
+                      }`}
+                    />
+                  )}
+                </>
+              );
+            })() : (
+              <Face
+                status={status}
+                sentiment={sentiment}
+                analyserRef={analyserNodeRef}
+                outputAudioContextRef={outputAudioContextRef}
+                config={effectiveSoloConfig}
+                mouseTargetRef={mouseTargetRef}
+                isCameraOn={isCameraOn}
+                size={680}
+                cameraHeight={cameraHeight}
+                handGestureTrigger={broadcastHandTrigger}
+                microExpressionTrigger={broadcastMicroTrigger}
+                latestContextText={
+                  broadcastReport?.script ||
+                  partialTranscript?.text ||
+                  (transcript.length > 0 ? transcript[transcript.length - 1].text : '')
+                }
+                className="pointer-events-auto h-full max-h-full w-auto max-w-[98vw]"
+              />
+            )}
           </div>
 
           {/* Broadcast Over-The-Shoulder Dynamic News Images TV Monitor (Auto-fades during intense facial close-ups) */}
@@ -2832,6 +3232,220 @@ function App(): ReactElement {
             isBroadcastMode && !isBroadcastMenuOpen ? 'pt-1 pb-1' : 'pt-2 pb-1'
           } rounded-t-xl bg-slate-950/92 border-t border-x border-white/10 backdrop-blur-md`}
         >
+          {/* Compact Live Sports Trainer HUD when Personal / Modo Esportivo is active */}
+          {avatarConfig.modality === 'sports-trainer' && !isTalkShowScene && (() => {
+            const stCfg = {
+              ...DEFAULT_SPORTS_TRAINER_CONFIG,
+              ...(avatarConfig.sportsTrainerConfig ?? {}),
+            };
+            const activeEx =
+              stCfg.activeExercise === 'rest'
+                ? null
+                : resolvedSportsExId
+                  ? getSportsExerciseById(resolvedSportsExId)
+                  : null;
+            const updateSt = (patch: Partial<typeof stCfg>) => {
+              const nextCfg = {
+                ...DEFAULT_SPORTS_TRAINER_CONFIG,
+                ...(avatarConfig.sportsTrainerConfig ?? {}),
+                ...patch,
+              };
+              const exerciseContextChanged =
+                (patch.activeExercise !== undefined && patch.activeExercise !== stCfg.activeExercise) ||
+                (patch.level !== undefined && patch.level !== stCfg.level) ||
+                (patch.goal !== undefined && patch.goal !== stCfg.goal);
+              setAvatarConfig((prev) => ({
+                ...prev,
+                sportsTrainerConfig: {
+                  ...DEFAULT_SPORTS_TRAINER_CONFIG,
+                  ...(prev.sportsTrainerConfig ?? {}),
+                  ...patch,
+                },
+              }));
+              if (exerciseContextChanged) {
+                setSportsAutoIdx(0);
+                setSportsSet(1);
+                setSportsRep(1);
+                setSportsPhase(nextCfg.activeExercise === 'rest' ? 'rest' : 'prep');
+                return;
+              }
+              const ws = wsRef.current;
+              if (ws && ws.readyState === WebSocket.OPEN) {
+                try {
+                  ws.send(
+                    JSON.stringify({
+                      type: 'updateSportsTrainerConfig',
+                      sportsTrainerConfig: nextCfg,
+                      resolvedExerciseId: effectiveSportsPhase === 'active' ? resolvedSportsExId : null,
+                      announceExercise: false,
+                    })
+                  );
+                } catch {
+                  // Ignore closed socket race
+                }
+              }
+            };
+            const weightLabel = activeEx ? getExerciseWeightLabel(activeEx.id, stCfg.level) : null;
+            const currentView: SportsViewMode = stCfg.viewMode ?? 'split';
+            const viewOptions: { id: SportsViewMode; label: string }[] = [
+              { id: 'front', label: 'Frente' },
+              { id: 'side', label: 'Lateral' },
+              { id: 'split', label: 'Dupla' },
+            ];
+            return (
+              <div className="w-full bg-teal-950/85 border border-teal-500/40 rounded-lg px-2.5 py-1.5 space-y-1">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-teal-300">
+                        Modo Esportivo
+                      </span>
+                      <span className="text-xs font-bold text-white truncate">
+                        {stCfg.activeExercise === 'auto'
+                          ? `Auto · ${activeEx?.name ?? 'Ciclo Guiado'}`
+                          : stCfg.activeExercise === 'rest'
+                            ? 'Descanso Ativo'
+                            : activeEx?.name ?? ''}
+                      </span>
+                      {weightLabel && (
+                        <span className="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-[10px] font-bold text-amber-200 whitespace-nowrap">
+                          Halteres · {weightLabel}
+                        </span>
+                      )}
+                      {activeEx && (
+                        <span className="px-1.5 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/50 text-[10px] font-bold text-cyan-200 whitespace-nowrap">
+                          {effectiveSportsPhase === 'awaiting-level'
+                            ? 'Qual seu nível?'
+                            : effectiveSportsPhase === 'prep'
+                              ? `Explicando · Série ${sportsSet}/${sportsTotalSets}`
+                              : effectiveSportsPhase === 'rest'
+                                ? `Descanso · Próx. ${sportsSet < sportsTotalSets ? `Série ${sportsSet + 1}/${sportsTotalSets}` : 'Exercício'}`
+                                : `Série ${sportsSet}/${sportsTotalSets}`}
+                        </span>
+                      )}
+                      {effectiveSportsPhase === 'active' && (
+                        <span className="inline-flex items-center gap-0.5">
+                          {[1, 2, 3, 4].map((n) => (
+                            <span
+                              key={n}
+                              className={`w-4 h-4 rounded-full text-[9px] font-bold flex items-center justify-center border ${
+                                n === sportsRep
+                                  ? 'bg-teal-400 text-slate-950 border-teal-200'
+                                  : n < sportsRep
+                                    ? 'bg-teal-600/50 text-teal-100 border-teal-400/50'
+                                    : 'bg-slate-900/70 text-slate-400 border-slate-700'
+                              }`}
+                            >
+                              {n}
+                            </span>
+                          ))}
+                        </span>
+                      )}
+                      {activeEx && (
+                        <span className="text-[10px] text-teal-200/90 whitespace-nowrap">
+                          {activeEx.repsByLevel[stCfg.level]} · Desc. {activeEx.restByLevel[stCfg.level]}
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[10px] text-teal-100/80 truncate">
+                      {effectiveSportsPhase === 'awaiting-level'
+                        ? 'Escolha seu nível (por voz ou clique abaixo) para iniciar o treino guiado!'
+                        : effectiveSportsPhase === 'prep' && activeEx
+                          ? `Explicando ${activeEx.name}: ${activeEx.shortCue}`
+                          : effectiveSportsPhase === 'rest'
+                            ? 'Respire fundo em posição de descanso para recuperar o fôlego.'
+                            : activeEx
+                              ? `${activeEx.muscleGroup} — ${activeEx.shortCue}`
+                              : stCfg.activeExercise === 'auto'
+                                ? 'Alternando exercícios do plano adaptado ao seu nível.'
+                                : 'Respire fundo e recupere o fôlego para a próxima série.'}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <select
+                      aria-label="Escolher exercício do repertório"
+                      value={stCfg.activeExercise}
+                      onChange={(e) => {
+                        updateSt({
+                          activeExercise: e.target.value as SportsExerciseId | 'auto' | 'rest',
+                          isSimulating: true,
+                        });
+                        if (cameraHeight < 0.92) setCameraHeight(1);
+                      }}
+                      className="bg-slate-900 border border-teal-500/40 rounded px-2 py-1 text-[11px] text-white focus:outline-none focus:border-teal-300"
+                    >
+                      <option value="auto">Ciclo Auto</option>
+                      <option value="rest">Descanso</option>
+                      {SPORTS_EXERCISE_REPERTOIRE.map((ex) => {
+                        const wl = getExerciseWeightLabel(ex.id, stCfg.level);
+                        return (
+                          <option key={ex.id} value={ex.id}>
+                            {ex.shortName}{wl ? ` (${wl})` : ''}
+                          </option>
+                        );
+                      })}
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => updateSt({ isSimulating: !stCfg.isSimulating })}
+                      className="px-2.5 py-1 rounded text-[11px] font-bold bg-teal-500/25 hover:bg-teal-500/35 border border-teal-400/60 text-teal-100 cursor-pointer whitespace-nowrap"
+                    >
+                      {stCfg.isSimulating ? 'Pausar' : 'Simular'}
+                    </button>
+                  </div>
+                </div>
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="text-[10px] text-teal-300/85 uppercase tracking-wide font-semibold">
+                      Nível:
+                    </span>
+                    {FITNESS_LEVEL_OPTIONS.map((lv) => (
+                      <button
+                        key={lv.id}
+                        type="button"
+                        onClick={() => {
+                          updateSt({ level: lv.id, tempoScale: lv.defaultTempo });
+                          if (effectiveSportsPhase === 'awaiting-level') {
+                            setSportsAutoIdx(0);
+                            setSportsSet(1);
+                            setSportsRep(1);
+                            setSportsPhase('prep');
+                          }
+                        }}
+                        className={`px-2 py-0.5 rounded text-[10px] font-bold border transition-colors cursor-pointer ${
+                          stCfg.level === lv.id
+                            ? 'bg-teal-400 text-slate-950 border-teal-300'
+                            : 'bg-slate-900/75 text-teal-100 border-slate-700 hover:border-teal-400/60'
+                        }`}
+                      >
+                        {lv.label}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <span className="text-[10px] text-teal-300/85 uppercase tracking-wide font-semibold mr-0.5">
+                      Vista:
+                    </span>
+                    {viewOptions.map((vo) => (
+                      <button
+                        key={vo.id}
+                        type="button"
+                        onClick={() => updateSt({ viewMode: vo.id })}
+                        className={`px-2 py-0.5 rounded text-[10px] font-bold border transition-colors cursor-pointer ${
+                          currentView === vo.id
+                            ? 'bg-cyan-400 text-slate-950 border-cyan-300'
+                            : 'bg-slate-900/75 text-teal-100 border-slate-700 hover:border-cyan-400/60'
+                        }`}
+                      >
+                        {vo.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+
           {/* Broadcast Lower-Third Bar for Repórter Brasil, Repórter América & Comentarista Esportivo */}
           {isBroadcastMode && isBroadcastMenuOpen && (
             <div className="w-full bg-slate-900/90 border border-slate-800 rounded-lg px-3 py-2 space-y-1.5">

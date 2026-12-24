@@ -68,7 +68,7 @@ const AvatarInteractiveProp: React.FC<AvatarInteractivePropProps> = ({
 }) => {
   const [pulseCount, setPulseCount] = useState(0);
 
-  if (!modality || modality === 'general') return null;
+  if (!modality || modality === 'general' || modality === 'sports-trainer') return null;
 
   const isFoodProp =
     modality === 'food-pizza' || modality === 'food-burger' || modality === 'food-sweets';

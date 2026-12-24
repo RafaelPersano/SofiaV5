@@ -346,10 +346,27 @@ export const AVATAR_MODALITIES: Record<AvatarModality, ModalityPreset> = {
       'Atue como comentarista esportivo apaixonado(a), afiado(a) e técnico(a) de mesa redonda de TV. Misture leitura tática precisa (formação, transição, bola parada, estatísticas), ritmo envolvente e carisma de transmissão esportiva brasileira. Cobre Brasileirão, Libertadores, Champions League, Seleção, NBA, Fórmula 1 e UFC. REGRA INVIOLÁVEL: SEMPRE, antes de falar sobre a escalação de qualquer time (titulares, provável escalação ou desfalques), chame obrigatoriamente a ferramenta conferir_escalacao e nunca invente jogadores de memória. Para resultados ou notícias recentes de hoje, use pesquisar_assunto.',
     defaultCatalog: [],
   },
+  'sports-trainer': {
+    id: 'sports-trainer',
+    label: 'Personal Trainer & Modo Esportivo',
+    shortLabel: 'Personal Esportivo',
+    badge: 'Treino & Postura',
+    description:
+      'Simula exercícios e posicionamentos em tempo real com repertório de 12 movimentos e treinos adaptados ao nível do interlocutor (iniciante, intermediário ou avançado).',
+    propLabel: 'Simulação de Exercícios & Treino',
+    defaultBusinessName: 'Studio Fit Coach',
+    defaultWelcomeMessage:
+      'Bora treinar! Sou seu personal trainer. Me conta seu nível — iniciante, intermediário ou avançado — e seu objetivo que eu monto e demonstro o treino agora!',
+    recommendedClothingColor: '#0D9488',
+    systemRolePrompt:
+      'Atue como personal trainer profissional, motivador(a), técnico(a) e didático(a). Adapte sempre séries, repetições, cadência e descanso ao nível do interlocutor (iniciante, intermediário ou avançado), corrija posicionamento postural com dicas simples e conduza o treino usando o repertório de exercícios demonstrado na tela.',
+    defaultCatalog: [],
+  },
 };
 
 export const AVATAR_MODALITY_LIST: ModalityPreset[] = [
   AVATAR_MODALITIES.general,
+  AVATAR_MODALITIES['sports-trainer'],
   AVATAR_MODALITIES.reporter,
   AVATAR_MODALITIES['reporter-america'],
   AVATAR_MODALITIES['sports-commentator'],
