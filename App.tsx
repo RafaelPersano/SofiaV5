@@ -27,9 +27,13 @@ import {
   FITNESS_LEVEL_OPTIONS,
   SPORTS_EXERCISE_REPERTOIRE,
   buildWorkoutPlan,
+  detectSportsExerciseFromText,
+  detectSportsLevelFromText,
   getExerciseWeightLabel,
   getSportsExerciseById,
   getSportsIntensity,
+  getSportsLevelCounts,
+  isFutureExerciseCue,
 } from './utils/sportsRepertoire';
 import Face from './components/Face';
 import SportsSideView from './components/SportsSideView';
@@ -61,7 +65,7 @@ function computeSoloAvatarFaceCenterY(cameraHeight: number): number {
     { t: 0.25, y: 24, h: 416 },
     { t: 0.5, y: 16, h: 510 },
     { t: 0.75, y: 12, h: 660 },
-    { t: 1, y: 12, h: 1068 },
+    { t: 1, y: 24, h: 1020 },
   ];
   const clamped = Math.max(0, Math.min(1, cameraHeight));
   let a = stops[0];
@@ -320,14 +324,15 @@ function App(): ReactElement {
   sportsPhaseRef.current = sportsPhase;
   const [sportsSet, setSportsSet] = useState<number>(1);
   const [sportsRep, setSportsRep] = useState<number>(1);
+  const sportsRepRef = useRef<number>(1);
+  sportsRepRef.current = sportsRep;
   const sportsSyncStartMsRef = useRef<number>(0);
-  const sportsTotalSets = 3;
-  const sportsTargetReps = 4;
 
   // Single source of truth for which exercise is executing RIGHT NOW (Front, Side, HUD, and Sofia's voice!)
   const sportsCfgNow = avatarConfig.sportsTrainerConfig ?? DEFAULT_SPORTS_TRAINER_CONFIG;
+  const { totalSets: sportsTotalSets, targetReps: sportsTargetReps } = getSportsLevelCounts(sportsCfgNow.level);
   const sportsAutoPlan =
-    avatarConfig.modality === 'sports-trainer' && sportsCfgNow.activeExercise === 'auto'
+    avatarConfig.modality === 'sports-trainer'
       ? buildWorkoutPlan(sportsCfgNow.level, sportsCfgNow.goal)
       : null;
   const resolvedSportsExId: SportsExerciseId | null =
@@ -357,28 +362,117 @@ function App(): ReactElement {
   })();
   const lastSyncedSportsExRef = useRef<SportsExerciseId | null>(null);
 
+  const skipNextSportsResetRef = useRef<boolean>(false);
+  const prepSpokeExAtRef = useRef<number>(0);
+  const lastSpokenExSwitchRef = useRef<{ id: SportsExerciseId; at: number } | null>(null);
+  const lastAnnouncedLevelRef = useRef<string | null>(null);
+
   // Reset to calm resting preparation stance whenever switching exercise, mode, level, or goal
   useEffect(() => {
+    if (skipNextSportsResetRef.current) {
+      skipNextSportsResetRef.current = false;
+      return;
+    }
     if (sportsPhaseRef.current === 'awaiting-level' && avatarConfig.modality === 'sports-trainer') {
       return;
     }
     setSportsAutoIdx(0);
     setSportsSet(1);
     setSportsRep(1);
-    setSportsPhase(sportsCfgNow.activeExercise === 'rest' ? 'rest' : 'prep');
+    setSportsPhase(sportsCfgNow.activeExercise === 'rest' ? 'rest' : isSessionReadyRef.current ? 'prep' : 'active');
   }, [avatarConfig.modality, sportsCfgNow.activeExercise, sportsCfgNow.goal, sportsCfgNow.level]);
 
   const lastCountedRepKeyRef = useRef<string>('');
   const modelTurnOpenRef = useRef<boolean>(false);
+  const modelTurnOpenedAtRef = useRef<number>(0);
   const lastSpeechEndedAtRef = useRef<number>(0);
   const statusRef = useRef<AgentStatus>(status);
   statusRef.current = status;
 
-  const isSofiaSpeakingNow = () =>
-    modelTurnOpenRef.current ||
-    audioSourcesRef.current.size > 0 ||
-    statusRef.current === AgentStatus.SPEAKING ||
-    statusRef.current === AgentStatus.THINKING;
+  const isSofiaSpeakingNow = () => {
+    const turnOpenFresh =
+      modelTurnOpenRef.current &&
+      (audioSourcesRef.current.size > 0 || Date.now() - modelTurnOpenedAtRef.current < 9000);
+    return (
+      turnOpenFresh ||
+      audioSourcesRef.current.size > 0 ||
+      statusRef.current === AgentStatus.SPEAKING ||
+      statusRef.current === AgentStatus.THINKING
+    );
+  };
+
+  const jumpToSportsExercise = (
+    exId: SportsExerciseId,
+    phase: 'prep' | 'active' = 'active',
+    silentSync = false
+  ) => {
+    const curCfg = avatarConfigRef.current.sportsTrainerConfig ?? DEFAULT_SPORTS_TRAINER_CONFIG;
+    skipNextSportsResetRef.current = true;
+    prepSpokeExAtRef.current = 0;
+    lastSpokenExSwitchRef.current = { id: exId, at: Date.now() };
+    if (curCfg.activeExercise === 'auto') {
+      const plan = buildWorkoutPlan(curCfg.level, curCfg.goal).exercises;
+      const foundIdx = plan.findIndex((item) => item.exercise.id === exId);
+      if (foundIdx >= 0) {
+        setSportsAutoIdx(foundIdx);
+      } else {
+        setAvatarConfig((prev) => ({
+          ...prev,
+          sportsTrainerConfig: {
+            ...DEFAULT_SPORTS_TRAINER_CONFIG,
+            ...(prev.sportsTrainerConfig ?? {}),
+            activeExercise: exId,
+            isSimulating: true,
+          },
+        }));
+      }
+    } else if (curCfg.activeExercise !== exId || curCfg.isSimulating === false) {
+      setAvatarConfig((prev) => ({
+        ...prev,
+        sportsTrainerConfig: {
+          ...DEFAULT_SPORTS_TRAINER_CONFIG,
+          ...(prev.sportsTrainerConfig ?? {}),
+          activeExercise: exId,
+          isSimulating: true,
+        },
+      }));
+    }
+    setSportsSet(1);
+    setSportsRep(1);
+    lastCountedRepKeyRef.current = '';
+    if (silentSync) {
+      lastSyncedSportsKeyRef.current = `${exId}|${phase}|1`;
+      lastSyncedSportsExRef.current = exId;
+    }
+    sportsSyncStartMsRef.current = performance.now();
+    sportsPhaseRef.current = phase;
+    setSportsPhase(phase);
+  };
+
+  const switchSportsLevel = (levelId: 'iniciante' | 'intermediario' | 'avancado') => {
+    const lvOpt = FITNESS_LEVEL_OPTIONS.find((o) => o.id === levelId) ?? FITNESS_LEVEL_OPTIONS[0];
+    skipNextSportsResetRef.current = true;
+    prepSpokeExAtRef.current = 0;
+    lastCountedRepKeyRef.current = '';
+    setAvatarConfig((prev) => ({
+      ...prev,
+      sportsTrainerConfig: {
+        ...DEFAULT_SPORTS_TRAINER_CONFIG,
+        ...(prev.sportsTrainerConfig ?? {}),
+        level: lvOpt.id,
+        tempoScale: lvOpt.defaultTempo,
+        activeExercise: 'auto',
+        isSimulating: true,
+      },
+    }));
+    setSportsAutoIdx(0);
+    setSportsSet(1);
+    setSportsRep(1);
+    const nextPh = isSessionReadyRef.current ? 'prep' : 'active';
+    sportsSyncStartMsRef.current = performance.now();
+    sportsPhaseRef.current = nextPh;
+    setSportsPhase(nextPh);
+  };
 
   const sportsWorkoutIntensity = getSportsIntensity(
     sportsCfgNow.level,
@@ -389,7 +483,7 @@ function App(): ReactElement {
   );
 
   // Synchronized NON-INTERRUPTING workout progression:
-  // Always lets Sofia finish naming & explaining the exercise mechanics/positioning before starting reps!
+  // Starts execution reliably right after Sofia names/explains the exercise (never trapped in rest)!
   useEffect(() => {
     if (
       avatarConfig.modality !== 'sports-trainer' ||
@@ -406,20 +500,26 @@ function App(): ReactElement {
     const phaseEnteredAt = Date.now();
 
     if (effectiveSportsPhase === 'prep') {
-      const minPrepMs = sportsSet === 1 ? 4200 : 2200;
-      const maxPrepMs = sportsSet === 1 ? 24000 : 11000;
+      const liveReady = isSessionReadyRef.current;
+      const minPrepMs = liveReady ? (sportsSet === 1 ? 2200 : 1400) : 0;
+      const maxPrepMs = liveReady ? (sportsSet === 1 ? 6500 : 4200) : 240;
       const pollId = window.setInterval(() => {
         const elapsed = Date.now() - phaseEnteredAt;
         const quietMs = lastSpeechEndedAtRef.current > 0 ? Date.now() - lastSpeechEndedAtRef.current : elapsed;
-        const doneSpeaking = !isSofiaSpeakingNow() && quietMs >= 650;
-        if ((elapsed >= minPrepMs && doneSpeaking) || elapsed >= maxPrepMs) {
+        const doneSpeaking = !isSofiaSpeakingNow() && quietMs >= 550;
+        // Start demonstrating visually ~1.4s after Sofia begins naming the current exercise!
+        const spokeDemoCue =
+          prepSpokeExAtRef.current >= phaseEnteredAt && Date.now() - prepSpokeExAtRef.current >= 1400;
+        if ((elapsed >= minPrepMs && (doneSpeaking || spokeDemoCue)) || elapsed >= maxPrepMs) {
           window.clearInterval(pollId);
+          prepSpokeExAtRef.current = 0;
           lastCountedRepKeyRef.current = '';
           sportsSyncStartMsRef.current = performance.now();
           setSportsRep(1);
+          sportsPhaseRef.current = 'active';
           setSportsPhase('active');
         }
-      }, 220);
+      }, 180);
       return () => window.clearInterval(pollId);
     }
 
@@ -474,15 +574,17 @@ function App(): ReactElement {
     };
     sendRepCue(1);
     const id = window.setInterval(() => {
-      setSportsRep((prev) => {
-        if (prev >= sportsTargetReps) {
-          setSportsPhase('rest');
-          return prev;
-        }
-        const nextRep = prev + 1;
-        sendRepCue(nextRep);
-        return nextRep;
-      });
+      const curRep = sportsRepRef.current;
+      if (curRep >= sportsTargetReps) {
+        window.clearInterval(id);
+        sportsPhaseRef.current = 'rest';
+        setSportsPhase('rest');
+        return;
+      }
+      const nextRep = curRep + 1;
+      sportsRepRef.current = nextRep;
+      setSportsRep(nextRep);
+      sendRepCue(nextRep);
     }, repMs);
     return () => window.clearInterval(id);
   }, [
@@ -497,25 +599,33 @@ function App(): ReactElement {
     sportsSet,
   ]);
 
-  // Keep the active Gemini Live session synchronized whenever exercise, phase (awaiting-level/prep/active/rest), or set changes!
+  // Keep the active Gemini Live session synchronized whenever level, exercise, phase, or set changes!
   useEffect(() => {
     const ws = wsRef.current;
     if (!ws || ws.readyState !== WebSocket.OPEN || avatarConfig.modality !== 'sports-trainer') {
       return;
     }
-    const syncKey = `${resolvedSportsExId ?? 'rest'}|${effectiveSportsPhase}|${sportsSet}`;
-    if (lastSyncedSportsKeyRef.current === syncKey) {
-      return;
-    }
-    const hadPrev = lastSyncedSportsKeyRef.current !== '';
-    lastSyncedSportsKeyRef.current = syncKey;
-    lastSyncedSportsExRef.current = resolvedSportsExId;
     const nextSt = {
       ...DEFAULT_SPORTS_TRAINER_CONFIG,
       ...(avatarConfig.sportsTrainerConfig ?? {}),
     };
+    const syncKey = `${nextSt.level}|${nextSt.goal}|${resolvedSportsExId ?? 'rest'}|${sportsAutoIdx}|${effectiveSportsPhase}|${sportsSet}`;
+    if (lastSyncedSportsKeyRef.current === syncKey) {
+      return;
+    }
+    const hadPrev = lastSyncedSportsKeyRef.current !== '';
+    const prevExId = lastSyncedSportsExRef.current;
+    const levelChanged = lastAnnouncedLevelRef.current !== null && lastAnnouncedLevelRef.current !== nextSt.level;
+    lastSyncedSportsKeyRef.current = syncKey;
+    lastSyncedSportsExRef.current = resolvedSportsExId;
+    lastAnnouncedLevelRef.current = nextSt.level;
     const exObj = resolvedSportsExId ? getSportsExerciseById(resolvedSportsExId) : null;
     const plan = buildWorkoutPlan(nextSt.level, nextSt.goal);
+    const seqLen = Math.max(1, plan.exercises.length);
+    const seqPos =
+      nextSt.activeExercise === 'auto'
+        ? (sportsAutoIdx % seqLen) + 1
+        : Math.max(1, plan.exercises.findIndex((i) => i.exercise.id === resolvedSportsExId) + 1);
     const nextExObj =
       nextSt.activeExercise === 'auto' && plan.exercises.length > 0
         ? sportsSet < sportsTotalSets
@@ -525,18 +635,23 @@ function App(): ReactElement {
     const announceText = !hadPrev
       ? undefined
       : effectiveSportsPhase === 'prep' && exObj
-        ? sportsSet === 1
-          ? `[SINCRONIA DA TELA] Você está na POSIÇÃO DE DESCANSO antes de começar "${exObj.name}" (${nextSt.level}). Fale sem pressa em 2 a 3 frases completas: 1) diga claramente que vamos executar "${exObj.name}", 2) explique a mecânica do movimento (${exObj.shortCue}) e o posicionamento corporal (${exObj.postureTips.join(' ')}), 3) avise que vamos iniciar a Série 1 de ${sportsTotalSets}!`
-          : `[SINCRONIA DA TELA] Em POSIÇÃO DE DESCANSO preparando para a Série ${sportsSet} de ${sportsTotalSets} de "${exObj.name}". Avise em 1 frase completa: "Respira fundo... Série ${sportsSet} de ${sportsTotalSets} de ${exObj.name}, postura firme, vamos lá!"`
-        : effectiveSportsPhase === 'rest'
-          ? `[SINCRONIA DA TELA] Série ${sportsSet} de ${sportsTotalSets} concluída! Agora você está em DESCANSO ATIVO recuperando o fôlego. Parabenize em 1 frase animada, oriente respiração funda (inspira pelo nariz e solta pela boca) e antecipe ${
-              sportsSet < sportsTotalSets
-                ? `a Série ${sportsSet + 1} de ${sportsTotalSets} de "${exObj?.name ?? 'exercício'}"`
-                : `o próximo exercício: "${nextExObj?.name ?? 'próximo bloco'}"`
-            }.`
-          : undefined;
+        ? levelChanged
+          ? `[SINCRONIA DA TELA] Sequência alterada para o nível ${plan.levelLabel} (${plan.goalLabel})! Agora você está no exercício ${seqPos} de ${seqLen}: "${exObj.name}". Fale em 2 frases animadas: 1) anuncie o nível ${plan.levelLabel} e o exercício ${seqPos} ("${exObj.name}"), 2) explique brevemente (${exObj.shortCue}) e inicie a Série 1 de ${sportsTotalSets}!`
+          : sportsSet === 1
+            ? `[SINCRONIA DA TELA] Você está na POSIÇÃO DE DESCANSO antes de começar o exercício ${seqPos} de ${seqLen}: "${exObj.name}" (nível ${plan.levelLabel}). Fale em 2 frases objetivas: 1) anuncie claramente "${exObj.name}" (${seqPos}/${seqLen}), 2) explique a mecânica (${exObj.shortCue}) e a postura (${exObj.postureTips[0] ?? ''}), e avise que vamos iniciar a Série 1 de ${sportsTotalSets}!`
+            : `[SINCRONIA DA TELA] Em POSIÇÃO DE DESCANSO preparando para a Série ${sportsSet} de ${sportsTotalSets} de "${exObj.name}". Avise em 1 frase completa: "Respira fundo... Série ${sportsSet} de ${sportsTotalSets} de ${exObj.name}, postura firme, vamos lá!"`
+        : effectiveSportsPhase === 'active' && exObj && (levelChanged || prevExId !== resolvedSportsExId)
+          ? `[SINCRONIA DA TELA] ${levelChanged ? `Sequência atualizada para o nível ${plan.levelLabel}! ` : ''}Agora você está executando na tela o exercício ${seqPos} de ${seqLen}: "${exObj.name}". Anuncie em 1 a 2 frases curtas o nome "${exObj.name}" e a orientação principal (${exObj.shortCue}) enquanto executa a Série ${sportsSet} de ${sportsTotalSets}!`
+          : effectiveSportsPhase === 'rest'
+            ? `[SINCRONIA DA TELA] Série ${sportsSet} de ${sportsTotalSets} concluída! Agora você está em DESCANSO ATIVO recuperando o fôlego. Parabenize em 1 frase animada, oriente respiração funda (inspira pelo nariz e solta pela boca) e antecipe ${
+                sportsSet < sportsTotalSets
+                  ? `a Série ${sportsSet + 1} de ${sportsTotalSets} de "${exObj?.name ?? 'exercício'}"`
+                  : `o próximo exercício (${(seqPos % seqLen) + 1}/${seqLen}): "${nextExObj?.name ?? 'próximo bloco'}"`
+              }.`
+            : undefined;
     if (announceText) {
       modelTurnOpenRef.current = true;
+      modelTurnOpenedAtRef.current = Date.now();
     }
     try {
       ws.send(
@@ -568,6 +683,8 @@ function App(): ReactElement {
     sportsAutoIdx,
     sportsRep,
     sportsSet,
+    sportsTargetReps,
+    sportsTotalSets,
     status,
   ]);
 
@@ -1746,6 +1863,7 @@ function App(): ReactElement {
         case 'audio': {
           if (msg.data) {
             modelTurnOpenRef.current = true;
+            modelTurnOpenedAtRef.current = Date.now();
             await scheduleAudioChunk(msg.data);
           }
           break;
@@ -1755,33 +1873,24 @@ function App(): ReactElement {
           if (msg.text) {
             currentInputTranscriptionRef.current += msg.text;
             schedulePartialTranscript({ speaker: 'user', text: currentInputTranscriptionRef.current });
-            if (avatarConfigRef.current.modality === 'sports-trainer' && sportsPhaseRef.current === 'awaiting-level') {
-              const norm = currentInputTranscriptionRef.current
-                .toLowerCase()
-                .normalize('NFD')
-                .replace(/[\u0300-\u036f]/g, '');
-              const pickedLevel = norm.includes('avancad')
-                ? 'avancado'
-                : norm.includes('intermediar')
-                  ? 'intermediario'
-                  : norm.includes('iniciant')
-                    ? 'iniciante'
-                    : null;
-              if (pickedLevel) {
-                const lvOpt = FITNESS_LEVEL_OPTIONS.find((o) => o.id === pickedLevel) ?? FITNESS_LEVEL_OPTIONS[0];
-                setAvatarConfig((prev) => ({
-                  ...prev,
-                  sportsTrainerConfig: {
-                    ...DEFAULT_SPORTS_TRAINER_CONFIG,
-                    ...(prev.sportsTrainerConfig ?? {}),
-                    level: lvOpt.id,
-                    tempoScale: lvOpt.defaultTempo,
-                  },
-                }));
-                setSportsAutoIdx(0);
-                setSportsSet(1);
-                setSportsRep(1);
-                setSportsPhase('prep');
+            if (avatarConfigRef.current.modality === 'sports-trainer') {
+              const uText = currentInputTranscriptionRef.current;
+              const requestedEx = detectSportsExerciseFromText(uText);
+              const pickedLevel = detectSportsLevelFromText(uText);
+              const curLv = (avatarConfigRef.current.sportsTrainerConfig ?? DEFAULT_SPORTS_TRAINER_CONFIG).level;
+              if (sportsPhaseRef.current === 'awaiting-level') {
+                if (pickedLevel) {
+                  switchSportsLevel(pickedLevel);
+                } else if (requestedEx) {
+                  jumpToSportsExercise(requestedEx, 'active', false);
+                }
+              } else if (pickedLevel && pickedLevel !== curLv) {
+                switchSportsLevel(pickedLevel);
+              } else if (requestedEx && requestedEx !== resolvedSportsExRef.current) {
+                const lastSw = lastSpokenExSwitchRef.current;
+                if (!lastSw || lastSw.id !== requestedEx || Date.now() - lastSw.at > 1500) {
+                  jumpToSportsExercise(requestedEx, 'active', false);
+                }
               }
             }
           }
@@ -1794,6 +1903,23 @@ function App(): ReactElement {
             schedulePartialTranscript({ speaker: 'model', text: currentOutputTranscriptionRef.current });
             const nextSentiment = detectSentiment(currentOutputTranscriptionRef.current);
             setSentiment(prev => (prev === nextSentiment ? prev : nextSentiment));
+
+            if (avatarConfigRef.current.modality === 'sports-trainer') {
+              const mText = currentOutputTranscriptionRef.current;
+              const spokenEx = detectSportsExerciseFromText(mText);
+              if (spokenEx) {
+                if (sportsPhaseRef.current === 'awaiting-level') {
+                  // Only jump out of awaiting-level if Sofia skips straight to teaching an exercise
+                  jumpToSportsExercise(spokenEx, 'active', true);
+                } else if (sportsPhaseRef.current === 'prep' && spokenEx === resolvedSportsExRef.current) {
+                  // Stamp when Sofia begins naming the current exercise so execution starts smoothly ~1.4s later
+                  if (prepSpokeExAtRef.current === 0) {
+                    prepSpokeExAtRef.current = Date.now();
+                  }
+                }
+                // Never let Sofia's own recap/transition sentences during active/rest hijack or reset the set back to 1!
+              }
+            }
           }
           break;
         }
@@ -3113,7 +3239,7 @@ function App(): ReactElement {
         <div className="relative flex-1 min-h-0 w-full flex items-end justify-center overflow-hidden z-10 pointer-events-none">
           <div
             style={soloCameraTransformStyle}
-            className={`h-full max-h-full flex items-end justify-center gap-2 sm:gap-4 will-change-transform ${
+            className={`h-full max-h-full flex items-end justify-center gap-0 sm:gap-2 will-change-transform ${
               soloCameraTransition === 'cut'
                 ? 'transition-transform duration-200 ease-out'
                 : 'transition-transform duration-700 ease-out'
@@ -3134,7 +3260,7 @@ function App(): ReactElement {
                       config={sportsPhaseAvatarConfig}
                       mouseTargetRef={mouseTargetRef}
                       isCameraOn={isCameraOn}
-                      size={sView === 'front' ? 780 : 660}
+                      size={sView === 'front' ? 920 : 780}
                       cameraHeight={cameraHeight}
                       handGestureTrigger={broadcastHandTrigger}
                       microExpressionTrigger={broadcastMicroTrigger}
@@ -3147,7 +3273,7 @@ function App(): ReactElement {
                         (transcript.length > 0 ? transcript[transcript.length - 1].text : '')
                       }
                       className={`pointer-events-auto h-full max-h-full w-auto ${
-                        sView === 'split' ? 'max-w-[52vw]' : 'max-w-[99vw]'
+                        sView === 'split' ? 'max-w-[56vw]' : 'max-w-[100vw]'
                       }`}
                     />
                   )}
@@ -3163,7 +3289,7 @@ function App(): ReactElement {
                       intensity={sportsWorkoutIntensity}
                       sportsSyncStartMsRef={sportsSyncStartMsRef}
                       className={`pointer-events-auto h-full max-h-full w-auto ${
-                        sView === 'split' ? 'max-w-[46vw]' : 'max-w-[92vw]'
+                        sView === 'split' ? 'max-w-[48vw]' : 'max-w-[98vw]'
                       }`}
                     />
                   )}
@@ -3178,7 +3304,7 @@ function App(): ReactElement {
                 config={effectiveSoloConfig}
                 mouseTargetRef={mouseTargetRef}
                 isCameraOn={isCameraOn}
-                size={680}
+                size={840}
                 cameraHeight={cameraHeight}
                 handGestureTrigger={broadcastHandTrigger}
                 microExpressionTrigger={broadcastMicroTrigger}
@@ -3187,7 +3313,7 @@ function App(): ReactElement {
                   partialTranscript?.text ||
                   (transcript.length > 0 ? transcript[transcript.length - 1].text : '')
                 }
-                className="pointer-events-auto h-full max-h-full w-auto max-w-[98vw]"
+                className="pointer-events-auto h-full max-h-full w-auto max-w-[100vw]"
               />
             )}
           </div>
@@ -3262,13 +3388,20 @@ function App(): ReactElement {
                   ...patch,
                 },
               }));
-              if (exerciseContextChanged) {
+              if (exerciseContextChanged && !skipNextSportsResetRef.current) {
                 setSportsAutoIdx(0);
                 setSportsSet(1);
                 setSportsRep(1);
-                setSportsPhase(nextCfg.activeExercise === 'rest' ? 'rest' : 'prep');
+                setSportsPhase(
+                  nextCfg.activeExercise === 'rest'
+                    ? 'rest'
+                    : isSessionReadyRef.current
+                      ? 'prep'
+                      : 'active'
+                );
                 return;
               }
+              if (exerciseContextChanged) return;
               const ws = wsRef.current;
               if (ws && ws.readyState === WebSocket.OPEN) {
                 try {
@@ -3293,7 +3426,7 @@ function App(): ReactElement {
               { id: 'split', label: 'Dupla' },
             ];
             return (
-              <div className="w-full bg-teal-950/85 border border-teal-500/40 rounded-lg px-2.5 py-1.5 space-y-1">
+              <div className="w-full bg-teal-950/85 border border-teal-500/40 rounded-lg px-2.5 py-1 space-y-0.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5 flex-wrap">
@@ -3325,7 +3458,7 @@ function App(): ReactElement {
                       )}
                       {effectiveSportsPhase === 'active' && (
                         <span className="inline-flex items-center gap-0.5">
-                          {[1, 2, 3, 4].map((n) => (
+                          {Array.from({ length: sportsTargetReps }, (_, idx) => idx + 1).map((n) => (
                             <span
                               key={n}
                               className={`w-4 h-4 rounded-full text-[9px] font-bold flex items-center justify-center border ${
@@ -3366,10 +3499,24 @@ function App(): ReactElement {
                       aria-label="Escolher exercício do repertório"
                       value={stCfg.activeExercise}
                       onChange={(e) => {
+                        const val = e.target.value as SportsExerciseId | 'auto' | 'rest';
+                        skipNextSportsResetRef.current = true;
+                        prepSpokeExAtRef.current = 0;
                         updateSt({
-                          activeExercise: e.target.value as SportsExerciseId | 'auto' | 'rest',
+                          activeExercise: val,
                           isSimulating: true,
                         });
+                        if (val === 'rest') {
+                          sportsPhaseRef.current = 'rest';
+                          setSportsPhase('rest');
+                        } else {
+                          setSportsSet(1);
+                          setSportsRep(1);
+                          lastCountedRepKeyRef.current = '';
+                          sportsSyncStartMsRef.current = performance.now();
+                          sportsPhaseRef.current = 'active';
+                          setSportsPhase('active');
+                        }
                         if (cameraHeight < 0.92) setCameraHeight(1);
                       }}
                       className="bg-slate-900 border border-teal-500/40 rounded px-2 py-1 text-[11px] text-white focus:outline-none focus:border-teal-300"
@@ -3387,7 +3534,15 @@ function App(): ReactElement {
                     </select>
                     <button
                       type="button"
-                      onClick={() => updateSt({ isSimulating: !stCfg.isSimulating })}
+                      onClick={() => {
+                        const nextSim = !stCfg.isSimulating;
+                        updateSt({ isSimulating: nextSim });
+                        if (nextSim && stCfg.activeExercise !== 'rest' && effectiveSportsPhase !== 'active') {
+                          sportsSyncStartMsRef.current = performance.now();
+                          sportsPhaseRef.current = 'active';
+                          setSportsPhase('active');
+                        }
+                      }}
                       className="px-2.5 py-1 rounded text-[11px] font-bold bg-teal-500/25 hover:bg-teal-500/35 border border-teal-400/60 text-teal-100 cursor-pointer whitespace-nowrap"
                     >
                       {stCfg.isSimulating ? 'Pausar' : 'Simular'}
@@ -3404,13 +3559,7 @@ function App(): ReactElement {
                         key={lv.id}
                         type="button"
                         onClick={() => {
-                          updateSt({ level: lv.id, tempoScale: lv.defaultTempo });
-                          if (effectiveSportsPhase === 'awaiting-level') {
-                            setSportsAutoIdx(0);
-                            setSportsSet(1);
-                            setSportsRep(1);
-                            setSportsPhase('prep');
-                          }
+                          switchSportsLevel(lv.id);
                         }}
                         className={`px-2 py-0.5 rounded text-[10px] font-bold border transition-colors cursor-pointer ${
                           stCfg.level === lv.id
@@ -3442,6 +3591,56 @@ function App(): ReactElement {
                     ))}
                   </div>
                 </div>
+                {sportsAutoPlan && sportsAutoPlan.exercises.length > 0 && (
+                  <div className="flex items-center gap-1 overflow-x-auto pt-0.5 no-scrollbar">
+                    <span className="text-[9px] text-teal-300/80 uppercase tracking-wide font-semibold shrink-0 mr-0.5">
+                      Sequência:
+                    </span>
+                    {sportsAutoPlan.exercises.map((item, idx) => {
+                      const isCurrent =
+                        stCfg.activeExercise === 'auto'
+                          ? idx === sportsAutoIdx % sportsAutoPlan.exercises.length
+                          : item.exercise.id === resolvedSportsExId;
+                      return (
+                        <button
+                          key={`${stCfg.level}-${item.exercise.id}-${idx}`}
+                          type="button"
+                          onClick={() => {
+                            skipNextSportsResetRef.current = true;
+                            prepSpokeExAtRef.current = 0;
+                            lastCountedRepKeyRef.current = '';
+                            if (stCfg.activeExercise !== 'auto') {
+                              setAvatarConfig((prev) => ({
+                                ...prev,
+                                sportsTrainerConfig: {
+                                  ...DEFAULT_SPORTS_TRAINER_CONFIG,
+                                  ...(prev.sportsTrainerConfig ?? {}),
+                                  activeExercise: 'auto',
+                                  isSimulating: true,
+                                },
+                              }));
+                            } else if (stCfg.isSimulating === false) {
+                              updateSt({ isSimulating: true });
+                            }
+                            setSportsAutoIdx(idx);
+                            setSportsSet(1);
+                            setSportsRep(1);
+                            sportsSyncStartMsRef.current = performance.now();
+                            sportsPhaseRef.current = 'active';
+                            setSportsPhase('active');
+                          }}
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
+                            isCurrent
+                              ? 'bg-teal-400 text-slate-950 border-teal-200'
+                              : 'bg-slate-900/70 text-teal-100/85 border-slate-700/80 hover:border-teal-400/60'
+                          }`}
+                        >
+                          {idx + 1}. {item.exercise.shortName}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             );
           })()}

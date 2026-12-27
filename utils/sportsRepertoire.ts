@@ -83,7 +83,7 @@ export const SPORTS_EXERCISE_REPERTOIRE: SportsExerciseDef[] = [
       'Faça metade das voltas para trás e metade para frente.',
     ],
     minLevel: 'iniciante',
-    cycleSec: 2.8,
+    cycleSec: 3.6,
     repsByLevel: {
       iniciante: '2× 10 voltas lentas',
       intermediario: '2× 14 voltas fluidas',
@@ -504,7 +504,7 @@ export function getExerciseDumbbellScale(
     case 'dumbbell-squat':
       return 1.24 * lvBoost;
     case 'overhead-press':
-      return 1.10 * lvBoost;
+      return 1.22 * lvBoost;
     case 'bicep-curl':
       return 1.06 * lvBoost;
     case 'lateral-raise':
@@ -538,26 +538,35 @@ export interface WorkoutPlanResult {
 
 const GOAL_EXERCISE_SEQUENCES: Record<SportsGoal, Record<FitnessLevel, SportsExerciseId[]>> = {
   condicionamento: {
-    iniciante: ['shoulder-rolls', 'squat', 'jumping-jacks', 'overhead-press', 'trunk-twist', 'side-stretch'],
-    intermediario: ['shoulder-rolls', 'jumping-jacks', 'dumbbell-squat', 'boxing-guard', 'front-raise', 'side-stretch'],
-    avancado: ['shoulder-rolls', 'high-knees', 'dumbbell-squat', 'lunge', 'boxing-guard', 'jumping-jacks'],
+    iniciante: ['shoulder-rolls', 'squat', 'calf-raise', 'overhead-press', 'trunk-twist', 'side-stretch'],
+    intermediario: ['jumping-jacks', 'dumbbell-squat', 'bicep-curl', 'boxing-guard', 'front-raise', 'trunk-twist'],
+    avancado: ['high-knees', 'lunge', 'dumbbell-squat', 'boxing-guard', 'overhead-press', 'jumping-jacks'],
   },
   forca: {
-    iniciante: ['shoulder-rolls', 'squat', 'overhead-press', 'front-raise', 'bicep-curl', 'side-stretch'],
-    intermediario: ['shoulder-rolls', 'dumbbell-squat', 'lunge', 'overhead-press', 'lateral-raise', 'front-raise'],
-    avancado: ['shoulder-rolls', 'dumbbell-squat', 'lunge', 'overhead-press', 'lateral-raise', 'bicep-curl'],
+    iniciante: ['squat', 'overhead-press', 'calf-raise', 'bicep-curl', 'front-raise', 'side-stretch'],
+    intermediario: ['dumbbell-squat', 'lunge', 'overhead-press', 'lateral-raise', 'bicep-curl', 'trunk-twist'],
+    avancado: ['lunge', 'dumbbell-squat', 'lateral-raise', 'front-raise', 'overhead-press', 'bicep-curl'],
   },
   emagrecimento: {
-    iniciante: ['shoulder-rolls', 'jumping-jacks', 'squat', 'boxing-guard', 'trunk-twist', 'side-stretch'],
-    intermediario: ['jumping-jacks', 'high-knees', 'dumbbell-squat', 'boxing-guard', 'lunge', 'trunk-twist'],
-    avancado: ['jumping-jacks', 'high-knees', 'boxing-guard', 'dumbbell-squat', 'lunge', 'high-knees'],
+    iniciante: ['jumping-jacks', 'squat', 'trunk-twist', 'boxing-guard', 'calf-raise', 'side-stretch'],
+    intermediario: ['high-knees', 'jumping-jacks', 'dumbbell-squat', 'boxing-guard', 'lunge', 'trunk-twist'],
+    avancado: ['boxing-guard', 'high-knees', 'lunge', 'jumping-jacks', 'dumbbell-squat', 'lateral-raise'],
   },
   mobilidade: {
-    iniciante: ['shoulder-rolls', 'trunk-twist', 'side-stretch', 'calf-raise', 'squat'],
-    intermediario: ['shoulder-rolls', 'trunk-twist', 'side-stretch', 'lunge', 'overhead-press', 'squat'],
-    avancado: ['shoulder-rolls', 'trunk-twist', 'side-stretch', 'lunge', 'front-raise', 'lateral-raise'],
+    iniciante: ['side-stretch', 'shoulder-rolls', 'trunk-twist', 'calf-raise', 'squat'],
+    intermediario: ['trunk-twist', 'side-stretch', 'lunge', 'shoulder-rolls', 'overhead-press', 'squat'],
+    avancado: ['lunge', 'trunk-twist', 'front-raise', 'lateral-raise', 'side-stretch', 'overhead-press'],
   },
 };
+
+export function getSportsLevelCounts(level: FitnessLevel = 'iniciante'): {
+  totalSets: number;
+  targetReps: number;
+} {
+  if (level === 'avancado') return { totalSets: 3, targetReps: 5 };
+  if (level === 'intermediario') return { totalSets: 2, targetReps: 5 };
+  return { totalSets: 2, targetReps: 4 };
+}
 
 export function buildWorkoutPlan(
   level: FitnessLevel = 'iniciante',
@@ -793,11 +802,11 @@ export function computeSportsExerciseFrame(
       base.leftAnkleX = -32;
       base.rightAnkleX = 32;
       base.leftHand = {
-        x: lerpNum(68, 66, depth),
-        y: lerpNum(334, 324, depth),
-        rotate: lerpNum(-18, -14, depth),
+        x: lerpNum(56, 54, depth),
+        y: lerpNum(298, 292, depth),
+        rotate: lerpNum(-16, -12, depth),
         wristWave: 0,
-        scale: lerpNum(0.92, 0.96, depth),
+        scale: lerpNum(1.06, 1.12, depth),
         backView: 0.14,
         curl: 0.96,
         thumbAngle: -46,
@@ -805,11 +814,11 @@ export function computeSportsExerciseFrame(
         spread: -2,
       };
       base.rightHand = {
-        x: lerpNum(232, 234, depth),
-        y: lerpNum(334, 324, depth),
-        rotate: lerpNum(18, 14, depth),
+        x: lerpNum(244, 246, depth),
+        y: lerpNum(298, 292, depth),
+        rotate: lerpNum(16, 12, depth),
         wristWave: 0,
-        scale: lerpNum(0.92, 0.96, depth),
+        scale: lerpNum(1.06, 1.12, depth),
         backView: 0.14,
         curl: 0.96,
         thumbAngle: -46,
@@ -843,7 +852,7 @@ export function computeSportsExerciseFrame(
       base.leftKneeBend = (1 - open) * 0.05;
       base.rightKneeBend = (1 - open) * 0.05;
       base.leftHand = {
-        x: lerpNum(lxBase, 140, open) - wideSweep * 201,
+        x: lerpNum(lxBase, 140, open) - wideSweep * 172,
         y: lerpNum(restHandY, 78, open) - wideSweep * 8,
         rotate: lerpNum(-172, -4, open),
         wristWave: wideSweep * 6,
@@ -855,7 +864,7 @@ export function computeSportsExerciseFrame(
         spread: 6,
       };
       base.rightHand = {
-        x: lerpNum(rxBase, 160, open) + wideSweep * 201,
+        x: lerpNum(rxBase, 160, open) + wideSweep * 172,
         y: lerpNum(restHandY, 78, open) - wideSweep * 8,
         rotate: lerpNum(172, 4, open),
         wristWave: -wideSweep * 6,
@@ -886,27 +895,27 @@ export function computeSportsExerciseFrame(
       base.rightAnkleX = 34;
       base.headPitch = -press * 2.5;
       base.leftHand = {
-        x: lerpNum(30, 48, press),
-        y: lerpNum(304, 114, press),
-        rotate: lerpNum(-18, -4, press),
+        x: lerpNum(20, 32, press),
+        y: lerpNum(304, 112, press),
+        rotate: lerpNum(-16, -4, press),
         wristWave: 0,
-        scale: 0.92,
+        scale: lerpNum(1.14, 1.18, press),
         backView: 0.12,
         curl: 0.96,
         thumbAngle: -46,
-        thumbOppose: 0.74,
+        thumbOppose: 0.78,
         spread: -2,
       };
       base.rightHand = {
-        x: lerpNum(270, 252, press),
-        y: lerpNum(304, 114, press),
-        rotate: lerpNum(18, 4, press),
+        x: lerpNum(280, 268, press),
+        y: lerpNum(304, 112, press),
+        rotate: lerpNum(16, 4, press),
         wristWave: 0,
-        scale: 0.92,
+        scale: lerpNum(1.14, 1.18, press),
         backView: 0.12,
         curl: 0.96,
         thumbAngle: -46,
-        thumbOppose: 0.74,
+        thumbOppose: 0.78,
         spread: -2,
       };
       base.phaseLabel = press > 0.7 ? 'Extensão no topo' : repPhase < 0.5 ? 'Empurrando' : 'Descida controlada';
@@ -928,11 +937,11 @@ export function computeSportsExerciseFrame(
       base.leftAnkleX = -34;
       base.rightAnkleX = 34;
       base.leftHand = {
-        x: lerpNum(lxBase, -88, lift),
-        y: lerpNum(restHandY, 324, lift),
+        x: lerpNum(lxBase, isMale ? -58 : -62, lift),
+        y: lerpNum(restHandY, 318, lift),
         rotate: lerpNum(-172, -92, lift),
         wristWave: 0,
-        scale: 0.92,
+        scale: 1.06,
         backView: lerpNum(0.85, 0.94, lift),
         curl: 0.94,
         thumbAngle: -42,
@@ -940,11 +949,11 @@ export function computeSportsExerciseFrame(
         spread: -2,
       };
       base.rightHand = {
-        x: lerpNum(rxBase, 388, lift),
-        y: lerpNum(restHandY, 324, lift),
+        x: lerpNum(rxBase, isMale ? 358 : 362, lift),
+        y: lerpNum(restHandY, 318, lift),
         rotate: lerpNum(172, 92, lift),
         wristWave: 0,
-        scale: 0.92,
+        scale: 1.06,
         backView: lerpNum(0.85, 0.94, lift),
         curl: 0.94,
         thumbAngle: -42,
@@ -977,7 +986,7 @@ export function computeSportsExerciseFrame(
         y: lerpNum(restHandY, 314, leftLift),
         rotate: lerpNum(-172, -10, leftLift),
         wristWave: 0,
-        scale: lerpNum(0.90, 1.06, leftLift),
+        scale: lerpNum(1.04, 1.12, leftLift),
         backView: 0.92,
         curl: 0.96,
         thumbAngle: -44,
@@ -989,7 +998,7 @@ export function computeSportsExerciseFrame(
         y: lerpNum(restHandY, 314, rightLift),
         rotate: lerpNum(172, 10, rightLift),
         wristWave: 0,
-        scale: lerpNum(0.90, 1.06, rightLift),
+        scale: lerpNum(1.04, 1.12, rightLift),
         backView: 0.92,
         curl: 0.96,
         thumbAngle: -44,
@@ -1021,7 +1030,7 @@ export function computeSportsExerciseFrame(
         y: lerpNum(restHandY, 312, leftCurl),
         rotate: lerpNum(-172, -8, leftCurl),
         wristWave: 0,
-        scale: lerpNum(0.90, 0.98, leftCurl),
+        scale: lerpNum(1.04, 1.12, leftCurl),
         backView: lerpNum(0.84, 0.06, leftCurl),
         curl: lerpNum(0.75, 0.98, leftCurl),
         thumbAngle: -45,
@@ -1033,7 +1042,7 @@ export function computeSportsExerciseFrame(
         y: lerpNum(restHandY, 312, rightCurl),
         rotate: lerpNum(172, 8, rightCurl),
         wristWave: 0,
-        scale: lerpNum(0.90, 0.98, rightCurl),
+        scale: lerpNum(1.04, 1.12, rightCurl),
         backView: lerpNum(0.84, 0.06, rightCurl),
         curl: lerpNum(0.75, 0.98, rightCurl),
         thumbAngle: -45,
@@ -1107,10 +1116,12 @@ export function computeSportsExerciseFrame(
       base.rightKneeY = -rightUp * 142;
       base.leftKneeBend = leftUp * 1.0;
       base.rightKneeBend = rightUp * 1.0;
-      base.leftAnkleY = -leftUp * 136;
-      base.rightAnkleY = -rightUp * 136;
-      base.leftHeelLift = leftUp * 0.75;
-      base.rightHeelLift = rightUp * 0.75;
+      base.leftAnkleY = -leftUp * 188;
+      base.rightAnkleY = -rightUp * 188;
+      base.leftHeelLift = leftUp * 0.85 + rightUp * 0.14;
+      base.rightHeelLift = rightUp * 0.85 + leftUp * 0.14;
+      base.leftFootScaleY = 1 + leftUp * 0.22;
+      base.rightFootScaleY = 1 + rightUp * 0.22;
       base.leftHand = {
         x: lerpNum(lxBase, 108, rightUp),
         y: lerpNum(restHandY - 18, 304, rightUp),
@@ -1143,8 +1154,8 @@ export function computeSportsExerciseFrame(
       // Athletic boxing stance aligned 1:1 with lateral view (18 side -> 35 front)
       const jab = Math.max(0, Math.sin(repPhase * Math.PI * 2));
       const cross = Math.max(0, Math.sin((repPhase + 0.5) * Math.PI * 2));
-      const jabPunch = Math.pow(jab, 1.6);
-      const crossPunch = Math.pow(cross, 1.6);
+      const jabPunch = Math.pow(jab, 1.35);
+      const crossPunch = Math.pow(cross, 1.35);
       const bounce = Math.abs(Math.sin(repPhase * Math.PI * 4)) * 9;
       base.plantFeet = true;
       base.bodyOffsetY = 35 - bounce;
@@ -1163,10 +1174,10 @@ export function computeSportsExerciseFrame(
       base.rightHeelLift = 0.24 + crossPunch * 0.32;
       base.leftHand = {
         x: lerpNum(112, 138, jabPunch),
-        y: lerpNum(246, 286, jabPunch),
+        y: lerpNum(268, 294, jabPunch),
         rotate: lerpNum(-18, -6, jabPunch),
         wristWave: 0,
-        scale: lerpNum(0.92, 1.16, jabPunch),
+        scale: lerpNum(0.96, 1.18, jabPunch),
         backView: lerpNum(0.26, 0.95, jabPunch),
         curl: 0.96,
         thumbAngle: -48,
@@ -1175,17 +1186,17 @@ export function computeSportsExerciseFrame(
       };
       base.rightHand = {
         x: lerpNum(188, 158, crossPunch),
-        y: lerpNum(246, 288, crossPunch),
+        y: lerpNum(268, 296, crossPunch),
         rotate: lerpNum(18, 8, crossPunch),
         wristWave: 0,
-        scale: lerpNum(0.92, 1.20, crossPunch),
+        scale: lerpNum(0.96, 1.22, crossPunch),
         backView: lerpNum(0.26, 0.95, crossPunch),
         curl: 0.96,
         thumbAngle: -48,
         thumbOppose: 0.80,
         spread: -2,
       };
-      base.phaseLabel = jabPunch > 0.35 ? 'Jab!' : crossPunch > 0.35 ? 'Direto!' : 'Guarda alta';
+      base.phaseLabel = jabPunch > 0.32 ? 'Jab longo!' : crossPunch > 0.32 ? 'Direto longo!' : 'Guarda relaxada';
       break;
     }
 
@@ -1228,22 +1239,33 @@ export function computeSportsExerciseFrame(
     }
 
     case 'shoulder-rolls': {
-      const circleX = Math.cos(repPhase * Math.PI * 2);
-      const circleY = Math.sin(repPhase * Math.PI * 2);
+      // Alternate cleanly: first half rolls LEFT shoulder full circle, second half rolls RIGHT shoulder full circle
+      const leftActive = repPhase < 0.5;
+      const lP = leftActive ? clamp01(repPhase * 2) : 0;
+      const rP = !leftActive ? clamp01((repPhase - 0.5) * 2) : 0;
+      const thetaL = lP * Math.PI * 2;
+      const thetaR = rP * Math.PI * 2;
+      const lRollX = leftActive ? Math.sin(thetaL) : 0;
+      const lLift = leftActive ? (1 - Math.cos(thetaL)) * 0.5 : 0; // 0 -> 1 (up) -> 0
+      const rRollX = !leftActive ? Math.sin(thetaR) : 0;
+      const rLift = !leftActive ? (1 - Math.cos(thetaR)) * 0.5 : 0; // 0 -> 1 (up) -> 0
       base.plantFeet = true;
       base.bodyOffsetY = 0;
       base.leftKneeBend = 0;
       base.rightKneeBend = 0;
-      base.shoulderDropY = circleY * 15 - 4;
-      base.shoulderShiftX = circleX * 10;
-      base.shoulderTilt = circleX * 3.2;
-      base.headPitch = -circleY * 2.6;
+      // Lift ONLY the active shoulder high (~18px) while keeping the opposite shoulder calm & level
+      base.shoulderDropY = -(lLift + rLift) * 9.5;
+      base.shoulderTilt = (lLift - rLift) * 8.5;
+      base.shoulderShiftX = (lRollX + rRollX) * 6.5;
+      base.torsoYaw = (rRollX - lRollX) * 14;
+      base.headTilt = (rLift - lLift) * 2.2;
+      base.headPitch = -(lLift + rLift) * 1.8;
       base.leftHand = {
-        x: lxBase - 4 - circleX * 10,
-        y: restHandY - 6 + circleY * 20,
-        rotate: -168 + circleX * 10,
-        wristWave: circleX * 4,
-        scale: 0.88,
+        x: lxBase - 4 - lRollX * 14,
+        y: restHandY - 6 - lLift * 36,
+        rotate: -168 + lRollX * 14,
+        wristWave: lRollX * 5,
+        scale: 0.90,
         backView: 0.84,
         curl: 0.30,
         thumbAngle: -22,
@@ -1251,48 +1273,48 @@ export function computeSportsExerciseFrame(
         spread: 3,
       };
       base.rightHand = {
-        x: rxBase + 4 + circleX * 10,
-        y: restHandY - 6 + circleY * 20,
-        rotate: 168 - circleX * 10,
-        wristWave: -circleX * 4,
-        scale: 0.88,
+        x: rxBase + 4 + rRollX * 14,
+        y: restHandY - 6 - rLift * 36,
+        rotate: 168 - rRollX * 14,
+        wristWave: -rRollX * 5,
+        scale: 0.90,
         backView: 0.84,
         curl: 0.30,
         thumbAngle: -22,
         thumbOppose: 0.25,
         spread: 3,
       };
-      base.phaseLabel = circleY < -0.2 ? 'Eleva ombros' : 'Solta atrás';
+      base.phaseLabel = leftActive ? 'Rolando ombro esquerdo' : 'Rolando ombro direito';
       break;
     }
 
     case 'trunk-twist': {
-      // Authentic upright thoracic rotation: planted hips, strong torso yaw, shoulders & guard arms sweep together
+      // Authentic upright thoracic rotation synced with side view (~56° athletic turn, planted hips)
       const twist = Math.sin(repPhase * Math.PI * 2);
-      const yawRad = (twist * 76 * Math.PI) / 180;
+      const yawRad = (twist * 56 * Math.PI) / 180;
       const sinY = Math.sin(yawRad);
       const cosY = Math.cos(yawRad);
       base.plantFeet = true;
       base.bodyOffsetY = 0;
-      base.torsoYaw = twist * 76;
-      base.headYaw = twist * 52;
-      base.shoulderShiftX = twist * 34;
-      base.shoulderTilt = -twist * 5.2;
+      base.torsoYaw = twist * 56;
+      base.headYaw = twist * 38;
+      base.shoulderShiftX = twist * 24;
+      base.shoulderTilt = -twist * 4.2;
       base.leftKneeBend = 0.04;
       base.rightKneeBend = 0.04;
       base.leftKneeX = -10;
       base.rightKneeX = 10;
       base.leftAnkleX = -16;
       base.rightAnkleX = 16;
-      const guardCenterX = 150 + sinY * 66 + base.shoulderShiftX * 0.48;
-      const halfGuard = 50 * Math.max(0.42, cosY);
+      const guardCenterX = 150 + sinY * 54 + base.shoulderShiftX * 0.48;
+      const halfGuard = 48 * Math.max(0.46, cosY);
       base.leftHand = {
         x: guardCenterX - halfGuard,
-        y: 334 + twist * 7,
-        rotate: -78 + twist * 34,
+        y: 336 + twist * 5,
+        rotate: -78 + twist * 28,
         wristWave: 0,
-        scale: lerpNum(0.84, 0.96, clamp01(0.5 + twist * 0.5)),
-        backView: clamp01(0.52 + twist * 0.28),
+        scale: lerpNum(0.86, 0.96, clamp01(0.5 + twist * 0.5)),
+        backView: clamp01(0.52 + twist * 0.24),
         curl: 0.52,
         thumbAngle: -28,
         thumbOppose: 0.38,
@@ -1300,11 +1322,11 @@ export function computeSportsExerciseFrame(
       };
       base.rightHand = {
         x: guardCenterX + halfGuard,
-        y: 334 - twist * 7,
-        rotate: 78 + twist * 34,
+        y: 336 - twist * 5,
+        rotate: 78 + twist * 28,
         wristWave: 0,
-        scale: lerpNum(0.96, 0.84, clamp01(0.5 + twist * 0.5)),
-        backView: clamp01(0.52 - twist * 0.28),
+        scale: lerpNum(0.96, 0.86, clamp01(0.5 + twist * 0.5)),
+        backView: clamp01(0.52 - twist * 0.24),
         curl: 0.52,
         thumbAngle: -28,
         thumbOppose: 0.38,
@@ -1365,6 +1387,124 @@ export function computeSportsExerciseFrame(
   }
 
   return base;
+}
+
+function smoothstepRange(t: number, a: number, b: number): number {
+  const u = clamp01((t - a) / Math.max(0.0001, b - a));
+  return u * u * (3 - 2 * u);
+}
+
+/**
+ * Shared synchronized rest-stretch timeline used by both frontal Face.tsx and lateral SportsSideView.tsx.
+ * Cycles gracefully through calm recovery breathing -> interlaced fingers stretched straight forward
+ * -> low clasped hands rest so Sofia always recovers naturally with fluid posture changes.
+ */
+export function getSportsRestStretchBlend(elapsedSec: number): {
+  fwdStretch: number;
+  lowClasp: number;
+  phaseLabel: string;
+} {
+  const cycleSec = 10.5;
+  const p = (((elapsedSec % cycleSec) + cycleSec) % cycleSec) / cycleSec;
+  // 0.14..0.54: Interlace fingers and push palms forward to stretch shoulders & upper back
+  const fwdIn = smoothstepRange(p, 0.14, 0.26);
+  const fwdOut = 1 - smoothstepRange(p, 0.44, 0.56);
+  const fwdStretch = p >= 0.14 && p <= 0.56 ? fwdIn * fwdOut : 0;
+  // 0.66..0.94: Calm low clasped hands in front of hips while breathing deeply
+  const lowIn = smoothstepRange(p, 0.66, 0.74);
+  const lowOut = 1 - smoothstepRange(p, 0.86, 0.94);
+  const lowClasp = p >= 0.66 && p <= 0.94 ? lowIn * lowOut : 0;
+  const phaseLabel =
+    fwdStretch > 0.25
+      ? 'Dedos entrelaçados · Esticando à frente'
+      : lowClasp > 0.25
+        ? 'Mãos entrelaçadas · Recuperando'
+        : 'Recuperando o fôlego';
+  return { fwdStretch, lowClasp, phaseLabel };
+}
+
+export function computeSportsRestFrame(
+  elapsedSec: number,
+  isMale = false
+): SportsExerciseFrame {
+  const { fwdStretch, lowClasp, phaseLabel } = getSportsRestStretchBlend(elapsedSec);
+  const breath = Math.sin(elapsedSec * 2.1);
+  const sway = Math.sin(elapsedSec * 0.95);
+  const lxBase = isMale ? 62 : 68;
+  const rxBase = isMale ? 238 : 232;
+  const restHandY = isMale ? 532 : 526;
+
+  // Place wrists apart so the fingers themselves (local y=-22..-44) interlace right across center x=150!
+  const lX = lerpNum(lerpNum(lxBase, 118, fwdStretch), 130, lowClasp);
+  const rX = lerpNum(lerpNum(rxBase, 182, fwdStretch), 170, lowClasp);
+  const lY = lerpNum(lerpNum(restHandY, 318, fwdStretch), 446, lowClasp) - breath * 2.5;
+  const rY = lerpNum(lerpNum(restHandY, 326, fwdStretch), 454, lowClasp) - breath * 2.5;
+  // Shortest natural wrist arc through bottom-inward (zero backwards spin!):
+  // -168 (down) -> -236 (low clasp down-inward) -> -274 (= +86° horizontal inward, palms out, thumbs down)
+  const lRot = lerpNum(lerpNum(-168, -274, fwdStretch), -236, lowClasp);
+  const rRot = lerpNum(lerpNum(168, 274, fwdStretch), 236, lowClasp);
+  const lScale = lerpNum(lerpNum(0.90, 1.22, fwdStretch), 0.96, lowClasp);
+  const rScale = lerpNum(lerpNum(0.90, 1.22, fwdStretch), 0.96, lowClasp);
+  const backV = lerpNum(lerpNum(0.76, 0.08, fwdStretch), 0.68, lowClasp);
+  const curl = lerpNum(lerpNum(0.32, 0.42, fwdStretch), 0.56, lowClasp);
+  const spread = lerpNum(lerpNum(2, 7.5, fwdStretch), 5.0, lowClasp);
+  const thumbOppose = lerpNum(lerpNum(0.24, 0.62, fwdStretch), 0.48, lowClasp);
+  const thumbAngle = lerpNum(lerpNum(-22, -38, fwdStretch), -32, lowClasp);
+
+  return {
+    bodyOffsetX: 0,
+    bodyOffsetY: fwdStretch * 3.0,
+    plantFeet: true,
+    shoulderDropY: -breath * 2.2 + fwdStretch * 4.5 + lowClasp * 2.0,
+    shoulderShiftX: sway * 2.2 * (1 - fwdStretch * 0.6),
+    shoulderTilt: sway * 1.1 * (1 - fwdStretch * 0.7),
+    torsoYaw: sway * 2.4 * (1 - fwdStretch * 0.75),
+    headPitch: fwdStretch * 6.0 + lowClasp * 1.8 - breath * 1.1,
+    headTilt: sway * 0.9,
+    headYaw: sway * 1.6 * (1 - fwdStretch * 0.8),
+    leftHipShift: 0,
+    rightHipShift: 0,
+    leftKneeX: -12,
+    rightKneeX: 12,
+    leftKneeY: 0,
+    rightKneeY: 0,
+    leftKneeBend: fwdStretch * 0.06,
+    rightKneeBend: fwdStretch * 0.06,
+    leftAnkleX: -14,
+    rightAnkleX: 14,
+    leftAnkleY: 0,
+    rightAnkleY: 0,
+    leftHeelLift: 0,
+    rightHeelLift: 0,
+    leftFootScaleY: 1,
+    rightFootScaleY: 1,
+    leftHand: {
+      x: lX,
+      y: lY,
+      rotate: lRot,
+      wristWave: fwdStretch * 2,
+      scale: lScale,
+      backView: backV,
+      curl,
+      thumbAngle,
+      thumbOppose,
+      spread,
+    },
+    rightHand: {
+      x: rX,
+      y: rY,
+      rotate: rRot,
+      wristWave: -fwdStretch * 2,
+      scale: rScale,
+      backView: backV,
+      curl,
+      thumbAngle,
+      thumbOppose,
+      spread,
+    },
+    repPhase: (elapsedSec % 10.5) / 10.5,
+    phaseLabel,
+  };
 }
 
 /**
@@ -1518,10 +1658,194 @@ export function buildSportsTrainerPrompt(
     activeDesc,
     `REGRA CRÍTICA DE INÍCIO, EXPLICAÇÃO COMPLETA E CONTAGEM:`,
     `1) Ao iniciar o treino pela primeira vez, sempre pergunte o nível (Iniciante, Intermediário ou Avançado) antes de executar qualquer exercício.`,
-    `2) Antes de iniciar cada exercício, diga claramente QUAL exercício será executado e explique a mecânica do movimento e o posicionamento corporal completo (pés, joelhos, coluna, braços e respiração), concluindo a frase sem pressa.`,
+    `2) Antes de iniciar cada exercício, diga claramente QUAL exercício será executado e explique de forma objetiva em 1 a 2 frases curtas a mecânica do movimento e o posicionamento corporal (pés, joelhos, coluna e respiração).`,
     `3) Durante a execução, conte CADA repetição claramente em voz alta (1, 2, 3, 4...) seguindo o comando de sincronia da tela e organize claramente o número da série (ex.: Série 1 de 3, descanso, Série 2 de 3).`,
     `4) Quando falar do exercício atual, cite APENAS "${active ? active.name : 'Descanso Ativo'}"${setLabel ? ` e a ${setLabel}` : ''}. Nunca misture com outro exercício!`,
     `Plano recomendado para este nível:\n${listText}`,
     `Instrução de coaching: seja energizante, didática e organizada, adaptando repetições, cadência e descanso ao nível escolhido.`,
   ].join('\n');
 }
+
+function normalizeSportsText(text: string): string {
+  return (text || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** Detecta nível de treino em frases naturais em português (voz do aluno). */
+export function detectSportsLevelFromText(text: string): FitnessLevel | null {
+  const n = normalizeSportsText(text);
+  if (!n) return null;
+  if (
+    n.includes('avancad') ||
+    n.includes('dificil') ||
+    n.includes('pesad') ||
+    n.includes('intens') ||
+    n.includes('nivel 3') ||
+    n.includes('nivel tres') ||
+    n.includes('experiente')
+  ) {
+    return 'avancado';
+  }
+  if (
+    n.includes('intermediar') ||
+    n.includes('intermedio') ||
+    n.includes('moderad') ||
+    n.includes('medio') ||
+    n.includes('mais ou menos') ||
+    n.includes('nivel 2') ||
+    n.includes('nivel dois')
+  ) {
+    return 'intermediario';
+  }
+  if (
+    n.includes('iniciant') ||
+    n.includes('basico') ||
+    n.includes('facil') ||
+    n.includes('leve') ||
+    n.includes('comecando') ||
+    n.includes('novat') ||
+    n.includes('nivel 1') ||
+    n.includes('nivel um') ||
+    n.includes('tanto faz') ||
+    n.includes('qualquer um') ||
+    n.includes('pode comecar') ||
+    n.includes('vamos comecar') ||
+    n.includes('bora comecar')
+  ) {
+    return 'iniciante';
+  }
+  return null;
+}
+
+const SPORTS_EXERCISE_PATTERNS: Array<{ id: SportsExerciseId; patterns: string[] }> = [
+  // Longer / more specific phrases MUST come first so "agachamento com halteres" beats "agachamento"
+  {
+    id: 'dumbbell-squat',
+    patterns: [
+      'agachamento com halter',
+      'agachamento com alter',
+      'agachamento com peso',
+      'agachamento com carga',
+      'agach com peso',
+    ],
+  },
+  {
+    id: 'shoulder-rolls',
+    patterns: [
+      'rotacao de ombro',
+      'rotacoes de ombro',
+      'giro de ombro',
+      'giros de ombro',
+      'circulo com os ombros',
+      'circulos com os ombros',
+      'aquecimento de ombro',
+      'aquec ombros',
+      'soltura de ombro',
+    ],
+  },
+  {
+    id: 'trunk-twist',
+    patterns: [
+      'torcao de tronco',
+      'rotacao de tronco',
+      'giro de tronco',
+      'girar o tronco',
+      'gire o tronco',
+    ],
+  },
+  {
+    id: 'side-stretch',
+    patterns: [
+      'alongamento vertical',
+      'alongamento lateral',
+      'alongamento de braco',
+      'alongar os bracos',
+      'along bracos',
+      'inclinacao lateral',
+    ],
+  },
+  {
+    id: 'overhead-press',
+    patterns: [
+      'desenvolvimento de ombro',
+      'desenvolvimento',
+      'desenv ombros',
+      'press de ombro',
+      'empurrar acima da cabeca',
+    ],
+  },
+  {
+    id: 'lateral-raise',
+    patterns: ['elevacao lateral', 'elev lateral', 'abertura lateral'],
+  },
+  {
+    id: 'front-raise',
+    patterns: ['elevacao frontal', 'elev frontal'],
+  },
+  {
+    id: 'bicep-curl',
+    patterns: ['rosca biceps', 'rosca alternada', 'rosca com halter', 'rosca direta', 'rosca', 'biceps'],
+  },
+  {
+    id: 'calf-raise',
+    patterns: ['elevacao de panturrilha', 'panturrilha'],
+  },
+  {
+    id: 'jumping-jacks',
+    patterns: ['polichinelo', 'poli chinelo', 'jumping jack'],
+  },
+  {
+    id: 'high-knees',
+    patterns: ['corrida parada', 'corrida estacionaria', 'corrida no lugar', 'joelhos altos', 'joelho alto'],
+  },
+  {
+    id: 'boxing-guard',
+    patterns: ['guarda de boxe', 'boxe', 'jab', 'soco', 'socos', 'luta'],
+  },
+  {
+    id: 'lunge',
+    patterns: ['afundo', 'avanco alternado', 'avanco', 'passada'],
+  },
+  {
+    id: 'squat',
+    patterns: ['agachamento livre', 'agachamento', 'agachar'],
+  },
+];
+
+/** Detecta qual exercício do repertório foi citado na fala (aluno ou Sofia). */
+export function detectSportsExerciseFromText(text: string): SportsExerciseId | null {
+  const n = normalizeSportsText(text);
+  if (!n) return null;
+  let bestId: SportsExerciseId | null = null;
+  let bestIdx = -1;
+  // Find the MOST RECENT exercise mentioned in the text (preferring specific longer patterns at the same position)
+  for (const entry of SPORTS_EXERCISE_PATTERNS) {
+    for (const pat of entry.patterns) {
+      const idx = n.lastIndexOf(pat);
+      if (idx > bestIdx) {
+        bestIdx = idx;
+        bestId = entry.id;
+      }
+    }
+  }
+  return bestId;
+}
+
+/** Retorna verdadeiro quando o texto apenas menciona um exercício futuro ("próximo", "a seguir", "depois"). */
+export function isFutureExerciseCue(text: string): boolean {
+  const n = normalizeSportsText(text);
+  return (
+    n.includes('proximo exercicio') ||
+    n.includes('a seguir') ||
+    n.includes('depois vamos') ||
+    n.includes('depois faremos') ||
+    n.includes('proxima serie') ||
+    n.includes('descanso ativo')
+  );
+}
+

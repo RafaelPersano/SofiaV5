@@ -209,6 +209,9 @@ interface SidePose {
   farHand: Pt;
   nearElbowFwd: boolean;
   farElbowFwd: boolean;
+  nearArmBendOverride?: 1 | -1;
+  farArmBendOverride?: 1 | -1;
+  armLengthScale?: number; // 0.3..1.0 lateral foreshortening when arms sweep straight out sideways
   nearShoulderOffset: Pt;
   farShoulderOffset: Pt;
   airGap: number;
@@ -271,13 +274,16 @@ function computeSidePose(
       base.headPitchDeg = -d * 14;
       base.nearFoot = { x: 178, y: FLOOR_Y - 12 };
       base.farFoot = { x: 166, y: FLOOR_Y - 12 };
-      const shApproxX = base.hip.x + Math.sin((base.torsoAngleDeg * Math.PI) / 180) * TORSO_L;
-      const shApproxY = base.hip.y - Math.cos((base.torsoAngleDeg * Math.PI) / 180) * TORSO_L;
-      const fwdReach = UPPER_ARM_L + FORE_ARM_L - 12;
-      base.nearHand = { x: lerp(174, shApproxX + fwdReach, d), y: lerp(BASE_HIP_Y + 6, shApproxY + 8, d) };
-      base.farHand = { x: lerp(170, shApproxX + fwdReach - 4, d), y: lerp(BASE_HIP_Y + 4, shApproxY + 4, d) };
+      const tRad = (base.torsoAngleDeg * Math.PI) / 180;
+      const shX = base.hip.x + Math.sin(tRad) * (TORSO_L - 8);
+      const shY = base.hip.y - Math.cos(tRad) * (TORSO_L - 8);
+      const fwdReach = UPPER_ARM_L + FORE_ARM_L - 10;
+      base.nearHand = { x: lerp(174, shX + fwdReach, d), y: lerp(BASE_HIP_Y + 6, shY + 12, d) };
+      base.farHand = { x: lerp(170, shX + fwdReach - 4, d), y: lerp(BASE_HIP_Y + 4, shY + 10, d) };
       base.nearElbowFwd = false;
       base.farElbowFwd = false;
+      base.nearArmBendOverride = -1;
+      base.farArmBendOverride = -1;
       base.hairBounce = d * 12;
       base.phaseLabel = d > 0.72 ? 'Quadril atrás · Paralelo' : ph < 0.5 ? 'Descendo' : 'Empurre o chão';
       break;
@@ -290,12 +296,16 @@ function computeSidePose(
       base.headPitchDeg = -d * 12;
       base.nearFoot = { x: 180, y: FLOOR_Y - 12 };
       base.farFoot = { x: 166, y: FLOOR_Y - 12 };
-      const shX = base.hip.x + Math.sin((base.torsoAngleDeg * Math.PI) / 180) * TORSO_L;
-      const shY = base.hip.y - Math.cos((base.torsoAngleDeg * Math.PI) / 180) * TORSO_L;
-      base.nearHand = { x: shX + 18, y: shY - 2 };
-      base.farHand = { x: shX + 26, y: shY - 6 };
-      base.nearElbowFwd = true;
-      base.farElbowFwd = true;
+      const tRad = (base.torsoAngleDeg * Math.PI) / 180;
+      const shX = base.hip.x + Math.sin(tRad) * (TORSO_L - 8);
+      const shY = base.hip.y - Math.cos(tRad) * (TORSO_L - 8);
+      // High front-rack position: dumbbells held cleanly at shoulder height with elbows tucked down (bendDir=-1)
+      base.nearHand = { x: shX + 20, y: shY + 4 };
+      base.farHand = { x: shX + 26, y: shY + 1 };
+      base.nearElbowFwd = false;
+      base.farElbowFwd = false;
+      base.nearArmBendOverride = -1;
+      base.farArmBendOverride = -1;
       base.hairBounce = d * 11;
       base.phaseLabel = d > 0.72 ? 'Coluna reta c/ peso' : ph < 0.5 ? 'Descendo' : 'Subindo firme';
       break;
@@ -316,6 +326,10 @@ function computeSidePose(
       base.farHeelLift = nearIsFront ? d * 0.92 : 0;
       base.nearHand = { x: 174 + (nearIsFront ? -d * 28 : d * 32), y: base.hip.y - 10 + (nearIsFront ? 10 : -8) };
       base.farHand = { x: 168 + (nearIsFront ? d * 32 : -d * 28), y: base.hip.y - 10 + (nearIsFront ? -8 : 10) };
+      base.nearElbowFwd = false;
+      base.farElbowFwd = false;
+      base.nearArmBendOverride = -1;
+      base.farArmBendOverride = -1;
       base.hairBounce = d * 9;
       base.phaseLabel = d > 0.55 ? '90° nos dois joelhos' : 'Alternando base';
       break;
@@ -324,7 +338,8 @@ function computeSidePose(
     case 'jumping-jacks': {
       const open = posWave;
       const theta = open * Math.PI;
-      const air = open * 20 + Math.sin(theta) * 14;
+      const wideSweep = Math.sin(theta);
+      const air = open * 20 + wideSweep * 14;
       base.airGap = air;
       base.hip = { x: 168, y: BASE_HIP_Y - air };
       base.torsoAngleDeg = 2 - open * 2;
@@ -333,13 +348,20 @@ function computeSidePose(
       base.nearHeelLift = open * 0.55;
       base.farHeelLift = open * 0.55;
       const shY = base.hip.y - TORSO_L + 8;
+      // Arms travel out laterally (perpendicular to side view), so foreshorten arm length smoothly at T-pose
+      // and keep both arms on the SAME continuous bendDir (-1) with zero flip/break at open = 0.5.
       const armAng = lerp(Math.PI * 0.5, -Math.PI * 0.5, open);
-      const reach = UPPER_ARM_L + FORE_ARM_L - 3;
-      base.nearHand = { x: 168 + Math.cos(armAng) * reach * 0.24, y: shY + Math.sin(armAng) * reach };
-      base.farHand = { x: 179 + Math.cos(armAng) * reach * 0.26, y: shY + Math.sin(armAng) * reach + 2 };
+      const armScale = 1 - wideSweep * 0.70;
+      const reach = (UPPER_ARM_L + FORE_ARM_L - 3) * armScale;
+      const fwdCurve = wideSweep * 14;
+      base.armLengthScale = armScale;
+      base.nearHand = { x: 168 + fwdCurve, y: shY + Math.sin(armAng) * reach };
+      base.farHand = { x: 174 + fwdCurve * 0.9, y: shY + Math.sin(armAng) * reach + 1.5 };
       base.nearElbowFwd = false;
-      base.farElbowFwd = open >= 0.5;
-      base.hairBounce = Math.sin(theta) * 18 + open * 6;
+      base.farElbowFwd = false;
+      base.nearArmBendOverride = -1;
+      base.farArmBendOverride = -1;
+      base.hairBounce = wideSweep * 18 + open * 6;
       base.phaseLabel = open > 0.76 ? 'Palmas no alto!' : open < 0.20 ? 'Fecha junto' : 'Abrindo braços!';
       break;
     }
@@ -349,14 +371,18 @@ function computeSidePose(
       base.hip = { x: 164, y: BASE_HIP_Y + 10 };
       base.nearFoot = { x: 178, y: FLOOR_Y - 12 };
       base.farFoot = { x: 166, y: FLOOR_Y - 12 };
-      const shY = base.hip.y - TORSO_L + 8;
-      const reach = UPPER_ARM_L + FORE_ARM_L - 4;
       base.torsoAngleDeg = 4;
+      const tRad = (4 * Math.PI) / 180;
+      const shX = base.hip.x + Math.sin(tRad) * (TORSO_L - 8);
+      const shY = base.hip.y - Math.cos(tRad) * (TORSO_L - 8);
+      const reach = UPPER_ARM_L + FORE_ARM_L - 4;
       base.headPitchDeg = -press * 5;
-      base.nearHand = { x: 171 + (1 - press) * 12, y: lerp(shY - 6, shY - reach, press) };
-      base.farHand = { x: 183 + (1 - press) * 10, y: lerp(shY - 4, shY - reach + 3, press) };
-      base.nearElbowFwd = true;
-      base.farElbowFwd = true;
+      base.nearHand = { x: shX + (1 - press) * 18, y: lerp(shY - 6, shY - reach, press) };
+      base.farHand = { x: shX + 6 + (1 - press) * 16, y: lerp(shY - 4, shY - reach + 3, press) };
+      base.nearElbowFwd = false;
+      base.farElbowFwd = false;
+      base.nearArmBendOverride = -1;
+      base.farArmBendOverride = -1;
       base.hairBounce = Math.sin(ph * Math.PI * 2) * 5.5;
       base.phaseLabel = press > 0.7 ? 'Alinhado acima da cabeça' : 'Empurro vertical';
       break;
@@ -367,10 +393,22 @@ function computeSidePose(
       base.hip = { x: 164, y: BASE_HIP_Y + 10 };
       base.nearFoot = { x: 178, y: FLOOR_Y - 12 };
       base.farFoot = { x: 166, y: FLOOR_Y - 12 };
-      const shY = base.hip.y - TORSO_L + 8;
+      const tRad = (5 * Math.PI) / 180;
+      const shX = base.hip.x + Math.sin(tRad) * (TORSO_L - 8);
+      const shY = base.hip.y - Math.cos(tRad) * (TORSO_L - 8);
       base.torsoAngleDeg = 5;
-      base.nearHand = { x: lerp(170, 182, lift), y: lerp(base.hip.y + 4, shY + 6, lift) };
-      base.farHand = { x: lerp(176, 188, lift), y: lerp(base.hip.y + 2, shY + 4, lift) };
+      // Arms abduct sideways in the scapular plane (slightly forward), so foreshorten smoothly
+      // and lock bendDir (-1) to prevent the elbow from snapping backward into a sharp "V".
+      const armScale = lerp(1.0, 0.34, Math.sin(lift * Math.PI * 0.5));
+      const reach = (UPPER_ARM_L + FORE_ARM_L - 6) * armScale;
+      const armAng = lerp(Math.PI * 0.5, 0.08, lift);
+      base.armLengthScale = armScale;
+      base.nearHand = { x: shX + Math.cos(armAng) * reach + lift * 4, y: shY + Math.sin(armAng) * reach };
+      base.farHand = { x: shX + 5 + Math.cos(armAng) * reach + lift * 4, y: shY + Math.sin(armAng) * reach - 1 };
+      base.nearElbowFwd = false;
+      base.farElbowFwd = false;
+      base.nearArmBendOverride = -1;
+      base.farArmBendOverride = -1;
       base.hairBounce = Math.sin(ph * Math.PI * 2) * 5.0;
       base.phaseLabel = lift > 0.72 ? 'Linha dos ombros' : 'Elevação lateral';
       break;
@@ -382,13 +420,19 @@ function computeSidePose(
       base.hip = { x: 164, y: BASE_HIP_Y + 10 };
       base.nearFoot = { x: 178, y: FLOOR_Y - 12 };
       base.farFoot = { x: 166, y: FLOOR_Y - 12 };
-      const shY = base.hip.y - TORSO_L + 8;
+      const tRad = (5 * Math.PI) / 180;
+      const shX = base.hip.x + Math.sin(tRad) * (TORSO_L - 8);
+      const shY = base.hip.y - Math.cos(tRad) * (TORSO_L - 8);
       const reach = UPPER_ARM_L + FORE_ARM_L - 6;
-      const nAng = lerp(Math.PI * 0.5, 0.04, nearLift);
-      const fAng = lerp(Math.PI * 0.5, 0.04, farLift);
+      const nAng = lerp(Math.PI * 0.44, 0.06, nearLift);
+      const fAng = lerp(Math.PI * 0.44, 0.06, farLift);
       base.torsoAngleDeg = 5;
-      base.nearHand = { x: 168 + Math.cos(nAng) * reach, y: shY + Math.sin(nAng) * reach };
-      base.farHand = { x: 174 + Math.cos(fAng) * reach, y: shY + Math.sin(fAng) * reach };
+      base.nearHand = { x: shX + Math.cos(nAng) * reach, y: shY + Math.sin(nAng) * reach };
+      base.farHand = { x: shX + 6 + Math.cos(fAng) * reach, y: shY + Math.sin(fAng) * reach };
+      base.nearElbowFwd = false;
+      base.farElbowFwd = false;
+      base.nearArmBendOverride = -1;
+      base.farArmBendOverride = -1;
       base.hairBounce = (nearLift - farLift) * 5.0;
       base.phaseLabel = nearLift > 0.25 || farLift > 0.25 ? 'Braço reto à frente' : 'Tronco imóvel';
       break;
@@ -400,14 +444,19 @@ function computeSidePose(
       base.hip = { x: 164, y: BASE_HIP_Y + 10 };
       base.nearFoot = { x: 178, y: FLOOR_Y - 12 };
       base.farFoot = { x: 166, y: FLOOR_Y - 12 };
-      const shX = 168;
-      const shY = base.hip.y - TORSO_L + 8;
-      const elY = shY + UPPER_ARM_L;
-      const nAng = lerp(Math.PI * 0.5, -Math.PI * 0.36, nearCurl);
-      const fAng = lerp(Math.PI * 0.5, -Math.PI * 0.36, farCurl);
       base.torsoAngleDeg = 4;
+      const tRad = (4 * Math.PI) / 180;
+      const shX = base.hip.x + Math.sin(tRad) * (TORSO_L - 8);
+      const shY = base.hip.y - Math.cos(tRad) * (TORSO_L - 8);
+      const elY = shY + UPPER_ARM_L;
+      const nAng = lerp(Math.PI * 0.5, -Math.PI * 0.34, nearCurl);
+      const fAng = lerp(Math.PI * 0.5, -Math.PI * 0.34, farCurl);
       base.nearHand = { x: shX + Math.cos(nAng) * FORE_ARM_L, y: elY + Math.sin(nAng) * FORE_ARM_L };
       base.farHand = { x: shX + 6 + Math.cos(fAng) * FORE_ARM_L, y: elY + Math.sin(fAng) * FORE_ARM_L };
+      base.nearElbowFwd = false;
+      base.farElbowFwd = false;
+      base.nearArmBendOverride = -1;
+      base.farArmBendOverride = -1;
       base.hairBounce = (nearCurl - farCurl) * 4.5;
       base.phaseLabel = nearCurl > 0.25 || farCurl > 0.25 ? 'Cotovelo fixo no tronco' : 'Descida controlada';
       break;
@@ -424,92 +473,153 @@ function computeSidePose(
         ? { x: 172 + nearUp * 78, y: FLOOR_Y - 12 - air - nearUp * 112 }
         : { x: 170 - farUp * 10, y: FLOOR_Y - 12 - air };
       base.farFoot = farUp > 0.02
-        ? { x: 172 + farUp * 78, y: FLOOR_Y - 12 - air - farUp * 112 }
+        ? { x: 167 + farUp * 78, y: FLOOR_Y - 12 - air - farUp * 112 }
         : { x: 166 - nearUp * 10, y: FLOOR_Y - 12 - air };
       base.nearHeelLift = nearUp * 0.8 + 0.15;
       base.farHeelLift = farUp * 0.8 + 0.15;
-      const shY = base.hip.y - TORSO_L + 8;
-      base.nearHand = { x: 174 + (farUp - nearUp) * 48, y: shY + 52 - farUp * 20 };
-      base.farHand = { x: 168 + (nearUp - farUp) * 48, y: shY + 52 - nearUp * 20 };
+      const tRad = (8 * Math.PI) / 180;
+      const shX = base.hip.x + Math.sin(tRad) * (TORSO_L - 8);
+      const shY = base.hip.y - Math.cos(tRad) * (TORSO_L - 8);
+      base.nearHand = { x: shX + (farUp - nearUp) * 44, y: shY + 52 - farUp * 20 };
+      base.farHand = { x: shX + 5 + (nearUp - farUp) * 44, y: shY + 52 - nearUp * 20 };
+      base.nearElbowFwd = false;
+      base.farElbowFwd = false;
+      base.nearArmBendOverride = -1;
+      base.farArmBendOverride = -1;
       base.hairBounce = Math.abs(wave) * 18;
       base.phaseLabel = 'Joelho a 90° · Tronco alto';
       break;
     }
 
     case 'boxing-guard': {
-      const jab = Math.pow(Math.max(0, Math.sin(ph * Math.PI * 2)), 1.6);
-      const cross = Math.pow(Math.max(0, Math.sin((ph + 0.5) * Math.PI * 2)), 1.6);
-      const bounce = Math.abs(Math.sin(ph * Math.PI * 4)) * 5;
-      base.hip = { x: 164, y: BASE_HIP_Y + 18 - bounce };
-      base.torsoAngleDeg = 10 + (jab + cross) * 7;
-      base.nearFoot = { x: 194, y: FLOOR_Y - 12 };
-      base.farFoot = { x: 138, y: FLOOR_Y - 12 };
+      const jab = Math.pow(Math.max(0, Math.sin(ph * Math.PI * 2)), 1.35);
+      const cross = Math.pow(Math.max(0, Math.sin((ph + 0.5) * Math.PI * 2)), 1.35);
+      const bounce = Math.abs(Math.sin(ph * Math.PI * 4)) * 4.5;
+      base.hip = { x: 152, y: BASE_HIP_Y + 18 - bounce };
+      base.torsoAngleDeg = 10 + (jab + cross) * 8;
+      const tRad = (base.torsoAngleDeg * Math.PI) / 180;
+      const shX = base.hip.x + Math.sin(tRad) * (TORSO_L - 8);
+      const shY = base.hip.y - Math.cos(tRad) * (TORSO_L - 8);
+      base.nearFoot = { x: 184, y: FLOOR_Y - 12 };
+      base.farFoot = { x: 126, y: FLOOR_Y - 12 };
       base.farHeelLift = 0.45 + cross * 0.35;
-      const shY = base.hip.y - TORSO_L + 8;
-      base.nearHand = { x: lerp(198, 274, jab), y: lerp(shY - 10, shY - 2, jab) };
-      base.farHand = { x: lerp(190, 270, cross), y: lerp(shY - 12, shY - 4, cross) };
+      // Relaxed lowered shoulders driving forward into long, snapping straight jabs/crosses
+      base.nearShoulderOffset = { x: jab * 11, y: 8 - jab * 2 };
+      base.farShoulderOffset = { x: cross * 11, y: 8 - cross * 2 };
+      const reach = UPPER_ARM_L + FORE_ARM_L - 2.5;
+      base.nearHand = {
+        x: lerp(shX + 20, shX + 11 + reach * 0.99, jab),
+        y: lerp(shY + 18, shY + 10, jab),
+      };
+      base.farHand = {
+        x: lerp(shX + 14, shX + 11 + reach * 0.99, cross),
+        y: lerp(shY + 16, shY + 9, cross),
+      };
+      base.nearElbowFwd = false;
+      base.farElbowFwd = false;
+      base.nearArmBendOverride = -1;
+      base.farArmBendOverride = -1;
       base.fistMode = true;
-      base.torsoTwist = (jab - cross) * 0.55;
+      base.torsoTwist = (jab - cross) * 0.62;
       base.hairBounce = (jab + cross) * 10;
-      base.phaseLabel = jab > 0.35 ? 'Jab reto!' : cross > 0.35 ? 'Direto!' : 'Guarda no queixo';
+      base.phaseLabel = jab > 0.32 ? 'Jab longo!' : cross > 0.32 ? 'Direto longo!' : 'Guarda relaxada';
       break;
     }
 
     case 'calf-raise': {
       const rise = Math.pow(posWave, 0.85);
-      base.hip = { x: 168, y: BASE_HIP_Y - rise * 26 };
-      base.nearFoot = { x: 174, y: FLOOR_Y - 12 - rise * 25 };
-      base.farFoot = { x: 166, y: FLOOR_Y - 12 - rise * 25 };
+      // Pin the rotated outsole toe tip (29.0, 12.6) strictly flush with FLOOR_Y = 491
+      const rotRad = (rise * 36 * Math.PI) / 180;
+      const toeFloorDy = 29.0 * Math.sin(rotRad) + 12.6 * Math.cos(rotRad);
+      const ankleY = FLOOR_Y - toeFloorDy;
+      const ankleLift = Math.max(0, (FLOOR_Y - 12.6) - ankleY);
+      base.hip = { x: 168, y: BASE_HIP_Y - ankleLift };
+      base.nearFoot = { x: 174, y: ankleY };
+      base.farFoot = { x: 166, y: ankleY };
       base.nearHeelLift = rise * 1.0;
       base.farHeelLift = rise * 1.0;
       base.nearHand = { x: 174, y: base.hip.y + 6 };
       base.farHand = { x: 170, y: base.hip.y + 4 };
+      base.nearElbowFwd = false;
+      base.farElbowFwd = false;
+      base.nearArmBendOverride = -1;
+      base.farArmBendOverride = -1;
       base.hairBounce = rise * 6.5;
       base.phaseLabel = rise > 0.7 ? 'Calcanhar bem alto!' : 'Subindo na ponta';
       break;
     }
 
     case 'shoulder-rolls': {
-      const cx = Math.cos(ph * Math.PI * 2);
-      const cy = Math.sin(ph * Math.PI * 2);
-      base.nearShoulderOffset = { x: cx * 10, y: cy * 10 };
-      base.farShoulderOffset = { x: cx * 10, y: cy * 10 };
-      base.nearHand = { x: 172 + cx * 10, y: BASE_HIP_Y + 6 + cy * 14 };
-      base.farHand = { x: 168 + cx * 10, y: BASE_HIP_Y + 4 + cy * 14 };
-      base.hairBounce = cx * 5;
-      base.phaseLabel = cy < 0 ? 'Elevando ombros' : 'Girando atrás';
+      // Avatar faces right (+X): far = LEFT shoulder, near = RIGHT shoulder.
+      // Sync 1:1 with front view: LEFT shoulder rolls first half, RIGHT shoulder rolls second half.
+      const leftActive = ph < 0.5;
+      const fP = leftActive ? clamp(ph * 2, 0, 1) : 0;
+      const nP = !leftActive ? clamp((ph - 0.5) * 2, 0, 1) : 0;
+      const fX = leftActive ? Math.sin(fP * Math.PI * 2) : 0;
+      const fLift = leftActive ? (1 - Math.cos(fP * Math.PI * 2)) * 0.5 : 0;
+      const nX = !leftActive ? Math.sin(nP * Math.PI * 2) : 0;
+      const nLift = !leftActive ? (1 - Math.cos(nP * Math.PI * 2)) * 0.5 : 0;
+      base.nearShoulderOffset = { x: nX * 10, y: -nLift * 12 };
+      base.farShoulderOffset = { x: fX * 10, y: -fLift * 12 };
+      base.torsoTwist = (nX - fX) * 0.35;
+      base.nearHand = { x: 172 + nX * 10, y: base.hip.y + 6 - nLift * 16 };
+      base.farHand = { x: 168 + fX * 10, y: base.hip.y + 4 - fLift * 16 };
+      base.nearElbowFwd = false;
+      base.farElbowFwd = false;
+      base.nearArmBendOverride = -1;
+      base.farArmBendOverride = -1;
+      base.hairBounce = (nX - fX) * 5;
+      base.phaseLabel = leftActive ? 'Rolando ombro esquerdo' : 'Rolando ombro direito';
       break;
     }
 
     case 'trunk-twist': {
       const tw = Math.sin(ph * Math.PI * 2);
-      const shY = BASE_HIP_Y - TORSO_L + 8;
       base.torsoAngleDeg = tw * 5;
       base.torsoTwist = tw;
-      base.nearShoulderOffset = { x: tw * 18, y: Math.abs(tw) * 2 };
-      base.farShoulderOffset = { x: -tw * 18, y: -Math.abs(tw) * 1.5 };
-      // Guard hands swing cleanly along a horizontal arc matching thoracic twist
-      base.nearHand = { x: 198 + tw * 38, y: shY + 44 + tw * 3 };
-      base.farHand = { x: 190 - tw * 36, y: shY + 40 - tw * 3 };
-      base.nearElbowFwd = tw > -0.1;
-      base.farElbowFwd = tw < 0.1;
+      const tRad = (base.torsoAngleDeg * Math.PI) / 180;
+      const shX = base.hip.x + Math.sin(tRad) * (TORSO_L - 8);
+      const shY = base.hip.y - Math.cos(tRad) * (TORSO_L - 8);
+      base.nearShoulderOffset = { x: tw * 18, y: Math.abs(tw) * 1.5 };
+      base.farShoulderOffset = { x: -tw * 18, y: -Math.abs(tw) * 1.0 };
+      // Guard hands swing smoothly along a waist/chest arc with elbows tucked low (bendDir=-1, zero flip/break)
+      base.nearHand = { x: shX + 26 + tw * 34, y: shY + 48 + tw * 2 };
+      base.farHand = { x: shX + 22 - tw * 30, y: shY + 45 - tw * 2 };
+      base.nearElbowFwd = false;
+      base.farElbowFwd = false;
+      base.nearArmBendOverride = -1;
+      base.farArmBendOverride = -1;
       base.hairBounce = -tw * 16;
       base.phaseLabel = tw > 0.25 ? 'Tronco à frente →' : tw < -0.25 ? '← Tronco girando' : 'Centro firme';
       break;
     }
 
     case 'side-stretch': {
-      const nearUp = Math.pow(Math.max(0, wave), 0.78);
-      const farUp = Math.pow(Math.max(0, -wave), 0.78);
-      const shY = BASE_HIP_Y - TORSO_L + 8;
-      const reach = UPPER_ARM_L + FORE_ARM_L - 5;
+      // Avatar faces right (+X): far arm = anatomical LEFT, near arm = anatomical RIGHT.
+      // Matches front view cycle exactly (wave > 0 raises LEFT arm, wave < 0 raises RIGHT arm).
+      const farUp = Math.pow(Math.max(0, wave), 0.78);
+      const nearUp = Math.pow(Math.max(0, -wave), 0.78);
+      const shX = base.hip.x;
+      const shY = base.hip.y - (TORSO_L - 8);
+      const reach = UPPER_ARM_L + FORE_ARM_L - 4;
+      const nAng = lerp(Math.PI * 0.5, -Math.PI * 0.5, nearUp);
+      const fAng = lerp(Math.PI * 0.5, -Math.PI * 0.5, farUp);
       base.torsoAngleDeg = 0;
-      base.nearHand = { x: lerp(174, 172, nearUp), y: lerp(BASE_HIP_Y + 6, shY - reach, nearUp) };
-      base.farHand = { x: lerp(172, 184, farUp), y: lerp(BASE_HIP_Y + 4, shY - reach + 2, farUp) };
+      // Smooth forward-to-overhead arc keeps arm extended past the shoulder socket with zero flip
+      base.nearHand = {
+        x: shX + Math.cos(nAng) * reach * 0.90,
+        y: shY + Math.sin(nAng) * reach,
+      };
+      base.farHand = {
+        x: shX + 5 + Math.cos(fAng) * reach * 0.90,
+        y: shY + Math.sin(fAng) * reach,
+      };
       base.nearElbowFwd = false;
-      base.farElbowFwd = farUp > 0.25;
-      base.hairBounce = (nearUp - farUp) * 6.5;
-      base.phaseLabel = nearUp > 0.25 ? 'Braço direito reto ↑' : farUp > 0.25 ? 'Braço esquerdo reto ↑' : 'Alternando braços';
+      base.farElbowFwd = false;
+      base.nearArmBendOverride = -1;
+      base.farArmBendOverride = -1;
+      base.hairBounce = (farUp - nearUp) * 6.5;
+      base.phaseLabel = farUp > 0.25 ? 'Braço esquerdo reto ↑' : nearUp > 0.25 ? 'Braço direito reto ↑' : 'Alternando braços';
       break;
     }
   }
@@ -561,27 +671,43 @@ function computeRestSidePose(
   const swayX = (Math.sin(elapsedSec * swayFreq) * 2.4 + Math.sin(elapsedSec * 2.1) * 0.6) * swayAmp;
   const swayY = Math.cos(elapsedSec * 1.45) * 1.25 * swayAmp;
   const armSway = Math.sin(elapsedSec * 1.12) * (2.0 + effInt * 2.6);
+
+  // Calm natural standing rest on side view: arms hang relaxed beside hips (no forward pointing)
+  const phaseLabel =
+    phase === 'awaiting-level'
+      ? 'Escolha seu nível'
+      : phase === 'prep'
+        ? 'Preparando posição...'
+        : 'Recuperando o fôlego';
+
+  const hipX = 166 + swayX;
+  const hipY = BASE_HIP_Y + 3 + swayY + breath * (0.5 + effInt * 0.9);
+  const torsoDeg =
+    2.2 + Math.sin(elapsedSec * swayFreq) * (1.2 + effInt * 0.9) + breath * (0.6 + effInt * 1.25);
+
+  const nearHandX = 172 + armSway;
+  const nearHandY = hipY + 9 - breathLift * 0.65;
+  const farHandX = 166 - armSway * 0.7;
+  const farHandY = hipY + 7 - breathLift * 0.65;
+
   return {
-    hip: { x: 166 + swayX, y: BASE_HIP_Y + 3 + swayY + breath * (0.5 + effInt * 0.9) },
-    torsoAngleDeg: 2.2 + Math.sin(elapsedSec * swayFreq) * (1.2 + effInt * 0.9) + breath * (0.6 + effInt * 1.25),
+    hip: { x: hipX, y: hipY },
+    torsoAngleDeg: torsoDeg,
     headPitchDeg: -breath * (1.0 + effInt * 1.75) + Math.sin(elapsedSec * 0.68) * 1.0,
     nearFoot: { x: 176, y: FLOOR_Y - 12 },
     farFoot: { x: 166, y: FLOOR_Y - 12 },
     nearHeelLift: Math.max(0, Math.sin(elapsedSec * swayFreq)) * (0.045 + effInt * 0.045),
     farHeelLift: Math.max(0, -Math.sin(elapsedSec * swayFreq)) * (0.045 + effInt * 0.045),
-    nearHand: { x: 174 + armSway, y: BASE_HIP_Y + 8 - breathLift * 0.7 },
-    farHand: { x: 168 - armSway * 0.7, y: BASE_HIP_Y + 6 - breathLift * 0.7 },
+    nearHand: { x: nearHandX, y: nearHandY },
+    farHand: { x: farHandX, y: farHandY },
     nearElbowFwd: false,
     farElbowFwd: false,
+    nearArmBendOverride: -1,
+    farArmBendOverride: -1,
     nearShoulderOffset: { x: Math.sin(elapsedSec * 0.72) * 0.9, y: -breathLift * 0.85 },
     farShoulderOffset: { x: Math.sin(elapsedSec * 0.72) * 0.9, y: -breathLift * 0.85 },
     airGap: 0,
-    phaseLabel:
-      phase === 'awaiting-level'
-        ? 'Escolha seu nível'
-        : phase === 'prep'
-          ? 'Preparando posição...'
-          : 'Recuperando o fôlego',
+    phaseLabel,
     fistMode: false,
     hairBounce: Math.sin(elapsedSec * 1.38) * (2.2 + effInt * 2.2),
     torsoTwist: Math.sin(elapsedSec * 0.64) * (0.05 + effInt * 0.04),
@@ -740,7 +866,7 @@ const SportsSideView: React.FC<SportsSideViewProps> = ({
   const breathScale = 1 + (pose.breath ?? 0) * (0.022 + effIntensity * 0.036);
   const mouthBreathOpen = clamp(((pose.breath ?? 0) + 0.18) * (effIntensity >= 0.42 ? (effIntensity - 0.30) * 1.45 : 0), 0, 1);
   const weightLabel = isRestPose ? null : getExerciseWeightLabel(tick.exId, stCfg.level as FitnessLevel);
-  const dbScale = getExerciseDumbbellScale(tick.exId, stCfg.level as FitnessLevel) * 0.88;
+  const dbScale = clamp(getExerciseDumbbellScale(tick.exId, stCfg.level as FitnessLevel) * 1.0, 0.94, 1.52);
   const usesDumbbells = !isRestPose && Boolean(def.usesDumbbells);
 
   const torsoRad = (pose.torsoAngleDeg * Math.PI) / 180;
@@ -776,11 +902,18 @@ const SportsSideView: React.FC<SportsSideViewProps> = ({
   const nearLegIK = solve2BoneIK(pose.hip, pose.nearFoot, THIGH_L, SHIN_L, 1);
   const farLegIK = solve2BoneIK({ x: pose.hip.x - 5, y: pose.hip.y - 2 }, pose.farFoot, THIGH_L, SHIN_L, 1);
 
-  // Arm 2-bone IK: when hand is above shoulder (dy < 0), invert bendDir so elbowFwd=true always bends FORWARD (+X) clear of the skull
-  const nearArmBend: 1 | -1 = pose.nearHand.y < nearSh.y ? (pose.nearElbowFwd ? -1 : 1) : (pose.nearElbowFwd ? 1 : -1);
-  const farArmBend: 1 | -1 = pose.farHand.y < farSh.y ? (pose.farElbowFwd ? -1 : 1) : (pose.farElbowFwd ? 1 : -1);
-  const nearArmIK = solve2BoneIK(nearSh, pose.nearHand, UPPER_ARM_L, FORE_ARM_L, nearArmBend);
-  const farArmIK = solve2BoneIK(farSh, pose.farHand, UPPER_ARM_L, FORE_ARM_L, farArmBend);
+  // Arm 2-bone IK: allow continuous bendDir override (e.g. jumping-jacks & boxing-guard) to prevent mid-motion elbow flips
+  const armLenScale = clamp(pose.armLengthScale ?? 1, 0.28, 1.0);
+  const effUpperArmL = UPPER_ARM_L * armLenScale;
+  const effForeArmL = FORE_ARM_L * armLenScale;
+  const nearArmBend: 1 | -1 =
+    pose.nearArmBendOverride ??
+    (pose.nearHand.y < nearSh.y ? (pose.nearElbowFwd ? -1 : 1) : (pose.nearElbowFwd ? 1 : -1));
+  const farArmBend: 1 | -1 =
+    pose.farArmBendOverride ??
+    (pose.farHand.y < farSh.y ? (pose.farElbowFwd ? -1 : 1) : (pose.farElbowFwd ? 1 : -1));
+  const nearArmIK = solve2BoneIK(nearSh, pose.nearHand, effUpperArmL, effForeArmL, nearArmBend);
+  const farArmIK = solve2BoneIK(farSh, pose.farHand, effUpperArmL, effForeArmL, farArmBend);
 
   // Rich color palette matched to avatar config
   const skin = config.skinColor || '#E8B89A';
@@ -863,7 +996,7 @@ const SportsSideView: React.FC<SportsSideViewProps> = ({
   const fBustPeakX = (18.6 + bustExtra).toFixed(1);
   const fBustTopX = (15.8 + bustExtra * 0.65).toFixed(1);
   const fBustLowX = (17.8 + bustExtra * 0.65).toFixed(1);
-  const femaleTorsoPath = `M -14,-8 C -10,-28 -9,-48 -14,-70 C -16,-85 -12,-99 -4,-104 L 6,-104 C 9,-96 11,-86 12.5,-79 C ${fBustTopX},-74 ${fBustPeakX},-67 ${fBustLowX},-59 C 15.5,-52 12.5,-45 11.5,-35 C 10.5,-25 12.5,-16 14,-8 C 5,-4 -5,-4 -14,-8 Z`;
+  const femaleTorsoPath = `M -14,-8 C -10,-28 -9,-48 -14,-70 C -16,-85 -11.5,-97 -4.6,-103.5 L 5.8,-103.5 C 8.4,-96.5 10.8,-86.5 12.5,-79 C ${fBustTopX},-74 ${fBustPeakX},-67 ${fBustLowX},-59 C 15.5,-52 12.5,-45 11.5,-35 C 10.5,-25 12.5,-16 14,-8 C 5,-4 -5,-4 -14,-8 Z`;
   const twistVal = clamp(pose.torsoTwist ?? 0, -1, 1);
   const twistShift = twistVal * 8.5;
   const twistWidthScale = 1 + Math.abs(twistVal) * 0.14;
@@ -884,8 +1017,9 @@ const SportsSideView: React.FC<SportsSideViewProps> = ({
 
   const renderHand = (wrist: Pt, elbow: Pt, isFar: boolean, isFist: boolean) => {
     const angDeg = (Math.atan2(wrist.y - elbow.y, wrist.x - elbow.x) * 180) / Math.PI;
-    const hScale = isMale ? 0.94 : 0.80;
+    const hScale = isMale ? 1.14 : 1.0;
     const fill = isFar ? `url(#${uid}-skinFarGrad)` : `url(#${uid}-skinGrad)`;
+    const deepFill = isFar ? skinDeep : skinShade;
     const crease = isFar ? skinDeep : skinOutline;
     return (
       <g
@@ -893,71 +1027,213 @@ const SportsSideView: React.FC<SportsSideViewProps> = ({
       >
         {isFist ? (
           <>
-            {/* Sculpted closed athletic fist (for dumbbells & boxing jab/cross) */}
+            {/* Wrist bridge blending seamlessly from forearm cuff into athletic metacarpal back */}
             <path
-              d="M -2,-4.6 L 5.8,-5.8 C 9.5,-5.8 11.8,-3.6 12.2,-0.8 C 12.6,2.2 10.4,5.4 6.5,5.8 L 0.5,5.4 C -1.5,5.0 -2.6,2.5 -2,-4.6 Z"
+              d="M -4.8,-3.5 C -1.8,-4.2 1.8,-5.8 6.8,-6.2 C 11.2,-6.6 15.2,-5.4 16.4,-3.2 C 17.6,-1.0 17.6,2.8 16.2,5.0 C 14.8,7.0 10.6,7.6 5.8,7.2 C 1.2,6.8 -2.0,5.2 -4.8,3.6 Z"
               fill={fill}
               stroke={skinOutline}
-              strokeWidth="1.05"
+              strokeWidth="0.98"
               strokeLinejoin="round"
             />
-            {/* Curled finger ridge lines */}
+            {/* Palmar hollow AO beneath curled phalanges */}
             <path
-              d="M 5.2,-4.4 L 5.2,4.4 M 8.0,-3.8 L 8.0,4.0"
-              fill="none"
-              stroke={crease}
-              strokeWidth="0.72"
-              opacity="0.55"
-              strokeLinecap="round"
+              d="M 5.2,-5.2 C 9.2,-5.8 13.8,-4.8 15.2,-2.2 C 15.8,0.4 15.4,3.4 14.2,5.2 C 11.8,6.6 7.8,6.6 5.0,5.6 Z"
+              fill={skinDeep}
+              opacity="0.22"
             />
-            {/* Wrapped thumb across front knuckles */}
+            {/* 4 distinct stacked curled fingers (index top -> pinky bottom) with knuckle domes */}
+            {[
+              { y0: -5.6, y1: -2.2, xTip: 17.6, h: -4.0 },
+              { y0: -2.5, y1: 1.0, xTip: 18.2, h: -0.8 },
+              { y0: 0.8, y1: 4.1, xTip: 17.4, h: 2.4 },
+              { y0: 3.8, y1: 6.7, xTip: 15.4, h: 5.2 },
+            ].map((fg, i) => {
+              const my = (fg.y0 + fg.y1) * 0.5;
+              return (
+                <g key={`fist-fg-${i}`}>
+                  <path
+                    d={`M 7.8,${fg.y0.toFixed(1)} C 12.6,${(fg.y0 - 0.5).toFixed(1)} ${fg.xTip.toFixed(1)},${(fg.y0 + 0.3).toFixed(1)} ${fg.xTip.toFixed(1)},${my.toFixed(1)} C ${fg.xTip.toFixed(1)},${(fg.y1 - 0.2).toFixed(1)} 12.6,${(fg.y1 + 0.5).toFixed(1)} 7.8,${fg.y1.toFixed(1)} C 6.6,${(my + 0.8).toFixed(1)} 6.6,${(my - 0.8).toFixed(1)} 7.8,${fg.y0.toFixed(1)} Z`}
+                    fill={fill}
+                    stroke={crease}
+                    strokeWidth="0.72"
+                    strokeLinejoin="round"
+                  />
+                  {/* Proximal/middle knuckle crease */}
+                  <path
+                    d={`M 12.4,${(fg.y0 + 0.6).toFixed(1)} Q 13.0,${my.toFixed(1)} 12.2,${(fg.y1 - 0.6).toFixed(1)}`}
+                    fill="none"
+                    stroke={crease}
+                    strokeWidth="0.62"
+                    opacity="0.52"
+                    strokeLinecap="round"
+                  />
+                  {/* Subtle knuckle ridge highlight */}
+                  <path
+                    d={`M 9.0,${fg.h.toFixed(1)} L ${(fg.xTip - 2.6).toFixed(1)},${(fg.h + 0.1).toFixed(1)}`}
+                    fill="none"
+                    stroke="rgba(255,255,255,0.34)"
+                    strokeWidth="0.92"
+                    strokeLinecap="round"
+                  />
+                </g>
+              );
+            })}
+            {/* Cast shadow beneath locking thumb onto curled index & middle fingers */}
             <path
-              d="M 1.2,-4.5 C 4.2,-6.8 8.4,-5.4 8.2,-2.2 C 8.0,0.4 4.2,0.5 1.8,-1.5 Z"
+              d="M -0.4,-2.8 C 2.4,-5.0 5.4,-5.2 7.8,-4.2 C 9.8,-3.3 11.6,-1.9 11.4,-0.2 C 11.1,1.3 8.8,1.8 6.4,0.8 C 4.2,-0.1 2.0,-0.8 0.2,-1.6 Z"
+              fill={skinDeep}
+              transform="translate(0.5 1.3)"
+              opacity="0.32"
+            />
+            {/* Articulated 2-segment radial thumb tucked snugly across index/middle knuckles */}
+            <path
+              d="M -2.2,-2.6 C -0.4,-4.8 2.2,-5.8 4.4,-5.2 C 5.8,-4.8 6.8,-4.6 8.2,-4.0 C 10.2,-3.1 11.8,-1.8 11.4,-0.1 C 11.0,1.4 8.6,1.6 6.4,0.6 C 4.6,-0.2 3.2,-0.9 1.6,-1.4 C -0.2,-1.8 -1.8,-1.6 -2.2,-2.6 Z"
               fill={fill}
               stroke={skinOutline}
-              strokeWidth="0.95"
+              strokeWidth="0.92"
+              strokeLinejoin="round"
             />
-            {/* Subtle top knuckle highlight */}
+            {/* Subtle thumb MCP bend + IP joint crease & warm dorsal highlight */}
             <path
-              d="M 3.2,-3.8 Q 7.2,-4.2 10.2,-2.0"
+              d="M 1.2,-4.4 Q 1.9,-2.9 1.2,-1.5 M 5.8,-4.5 Q 6.4,-2.2 5.4,-0.2"
               fill="none"
-              stroke="rgba(255,255,255,0.28)"
-              strokeWidth="1.1"
+              stroke={crease}
+              strokeWidth="0.60"
+              opacity="0.50"
+              strokeLinecap="round"
+            />
+            <path
+              d="M 0.8,-3.8 Q 3.8,-4.7 6.2,-3.7 M 7.2,-3.3 Q 9.4,-2.4 10.4,-0.9"
+              fill="none"
+              stroke="rgba(255,255,255,0.36)"
+              strokeWidth="0.95"
+              strokeLinecap="round"
+            />
+            {/* Hypothenar heel crease */}
+            <path
+              d="M -2.2,2.4 Q 2.6,4.8 6.8,4.4"
+              fill="none"
+              stroke={skinDeep}
+              strokeWidth="0.72"
+              opacity="0.45"
               strokeLinecap="round"
             />
           </>
         ) : (
           <>
-            {/* Sculpted relaxed open side-profile hand with distinct thumb & gently curved fingers */}
+            {/* Back-layered pinky & ring fingers with relaxed gentle side-profile proportion */}
             <path
-              d="M -2,-4.2 L 4.5,-4.8 C 7.2,-5.0 9.6,-4.4 13.8,-2.8 C 15.8,-2.0 16.4,-0.8 15.6,0.2 C 15.0,1.0 14.0,1.2 13.2,1.2 C 14.0,2.2 13.4,3.4 11.8,3.6 C 10.6,3.8 9.2,3.4 7.8,3.0 C 5.8,4.6 2.8,5.2 0.2,4.4 C -1.4,4.0 -2.4,1.6 -2,-4.2 Z"
+              d="M 9.6,1.8 C 13.0,2.2 16.2,2.8 18.6,3.8 C 19.9,4.3 20.0,5.5 18.9,6.0 C 17.7,6.5 15.0,5.8 12.2,5.4 L 9.0,5.0 Z"
+              fill={deepFill}
+              stroke={skinOutline}
+              strokeWidth="0.78"
+              strokeLinejoin="round"
+              opacity="0.92"
+            />
+            <path
+              d="M 10.4,0.4 C 14.2,0.6 18.0,1.0 21.0,2.0 C 22.4,2.4 22.5,3.8 21.3,4.4 C 19.8,4.9 16.4,4.1 13.0,3.7 L 9.8,3.3 Z"
               fill={fill}
               stroke={skinOutline}
-              strokeWidth="1.0"
+              strokeWidth="0.82"
               strokeLinejoin="round"
             />
-            {/* Distinct thumb peeking upward on anterior edge */}
+            {/* Longest middle finger slightly extending past index for true anatomical cascade */}
             <path
-              d="M 1.6,-4.0 C 3.4,-7.4 6.6,-8.2 8.2,-6.8 C 9.0,-6.0 7.6,-4.0 5.4,-3.2"
+              d="M 10.6,-1.8 C 14.8,-1.9 19.0,-1.5 22.6,-0.3 C 24.0,0.1 24.1,1.6 22.7,2.2 C 21.1,2.7 17.0,2.1 13.0,1.8 L 9.8,1.5 Z"
               fill={fill}
               stroke={skinOutline}
-              strokeWidth="0.9"
-              strokeLinecap="round"
+              strokeWidth="0.84"
+              strokeLinejoin="round"
             />
-            {/* Finger separation line */}
+            {/* Seamless wrist -> metacarpal palm body with fleshy hypothenar heel & thenar contour */}
             <path
-              d="M 8.6,-0.2 L 13.6,0.8 M 7.2,1.6 L 11.4,2.4"
+              d="M -4.8,-3.5 C -1.6,-4.4 2.8,-5.2 6.6,-4.8 C 9.4,-4.5 11.6,-4.0 12.8,-2.8 C 13.6,-1.6 13.6,2.2 12.2,4.4 C 10.4,6.4 6.2,6.6 2.0,5.8 C -1.2,5.2 -3.4,4.2 -4.8,3.4 Z"
+              fill={fill}
+              stroke={skinOutline}
+              strokeWidth="0.95"
+              strokeLinejoin="round"
+            />
+            {/* Foreground index finger with subtle joint taper, crease & nail edge */}
+            <path
+              d="M 10.0,-3.8 C 14.0,-4.1 18.0,-3.7 21.2,-2.6 C 22.6,-2.2 22.7,-0.6 21.3,0.0 C 19.6,0.6 15.8,0.0 12.0,-0.3 L 9.6,-0.6 Z"
+              fill={fill}
+              stroke={skinOutline}
+              strokeWidth="0.86"
+              strokeLinejoin="round"
+            />
+            {/* Subtle inter-finger creases & PIP/DIP knuckle ticks */}
+            <path
+              d="M 14.2,-0.2 L 14.4,-3.3 M 18.0,0.0 L 18.2,-2.9 M 15.4,1.8 L 15.6,-1.3 M 19.2,1.9 L 19.4,-0.9 M 14.4,3.5 L 14.6,1.0"
               fill="none"
               stroke={crease}
-              strokeWidth="0.65"
+              strokeWidth="0.54"
+              opacity="0.44"
+              strokeLinecap="round"
+            />
+            {/* Delicate dorsal fingernail cues peeking at tips of index & middle */}
+            <path
+              d="M 19.7,-2.5 C 21.0,-2.5 22.0,-1.9 21.8,-1.0 M 21.2,-0.3 C 22.5,-0.3 23.5,0.3 23.3,1.2"
+              fill="none"
+              stroke="rgba(255,245,240,0.70)"
+              strokeWidth="0.90"
+              strokeLinecap="round"
+            />
+            {/* Soft palmar hollow shade & curved life-line crease defining palm depth */}
+            <path
+              d="M 1.2,0.2 C 4.8,-0.6 8.2,0.6 9.8,3.2"
+              fill="none"
+              stroke={skinDeep}
+              strokeWidth="0.82"
+              opacity="0.42"
+              strokeLinecap="round"
+            />
+            <ellipse
+              cx="6.4"
+              cy="2.2"
+              rx="3.8"
+              ry="2.0"
+              fill={skinDeep}
+              opacity="0.14"
+            />
+            {/* Relaxed anatomical thumb: low fleshy thenar mound + distinct MCP & IP joint articulation */}
+            <path
+              d="M -1.6,-3.0 C 0.2,-5.0 2.4,-6.8 4.4,-6.9 C 5.6,-6.9 6.6,-6.2 7.8,-6.0 C 9.6,-5.7 11.6,-5.4 12.6,-4.6 C 13.4,-3.9 13.0,-2.7 11.8,-2.5 C 10.2,-2.2 8.4,-2.8 6.8,-3.2 C 5.6,-3.4 4.8,-2.8 3.6,-1.8"
+              fill={fill}
+              stroke={skinOutline}
+              strokeWidth="0.90"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            {/* Soft first web-space shadow separating tucked thumb base from index metacarpal */}
+            <path
+              d="M 5.6,-3.4 C 7.2,-3.6 8.8,-3.5 10.2,-2.9"
+              fill="none"
+              stroke={skinDeep}
+              strokeWidth="0.80"
+              opacity="0.44"
+              strokeLinecap="round"
+            />
+            {/* Articulated MCP crease, IP joint tick, soft distal thumbnail & subtle rim highlight */}
+            <path
+              d="M 3.0,-5.4 Q 4.0,-4.0 3.6,-2.7 M 7.6,-5.8 Q 8.1,-4.4 7.4,-3.2"
+              fill="none"
+              stroke={crease}
+              strokeWidth="0.56"
               opacity="0.48"
               strokeLinecap="round"
             />
             <path
-              d="M 2.5,-2.6 Q 8.0,-3.2 12.6,-1.6"
+              d="M 10.5,-5.0 C 11.8,-4.9 12.6,-4.4 12.5,-3.6"
               fill="none"
-              stroke="rgba(255,255,255,0.24)"
-              strokeWidth="0.95"
+              stroke="rgba(255,245,240,0.72)"
+              strokeWidth="0.88"
+              strokeLinecap="round"
+            />
+            <path
+              d="M 0.8,-4.2 Q 3.2,-6.0 5.6,-5.9 M 8.4,-5.3 Q 10.2,-5.0 11.4,-4.4 M 11.6,-2.4 Q 16.0,-2.7 19.6,-1.7 M 2.4,4.2 Q 6.4,5.4 10.2,4.4"
+              fill="none"
+              stroke="rgba(255,255,255,0.28)"
+              strokeWidth="0.92"
               strokeLinecap="round"
             />
           </>
@@ -1022,132 +1298,138 @@ const SportsSideView: React.FC<SportsSideViewProps> = ({
 
   const renderDumbbell = (hand: Pt, elbow: Pt, isFar: boolean) => {
     const angDeg = (Math.atan2(hand.y - elbow.y, hand.x - elbow.x) * 180) / Math.PI;
-    const hScale = isMale ? 0.94 : 0.80;
+    const hScale = isMale ? 1.14 : 1.0;
     const skinFill = isFar ? `url(#${uid}-skinFarGrad)` : `url(#${uid}-skinGrad)`;
     const crease = isFar ? skinDeep : skinOutline;
-    const plateStroke = isFar ? 'rgba(20,184,166,0.52)' : '#2DD4BF';
+    const plateStroke = isFar ? 'rgba(20,184,166,0.68)' : '#2DD4BF';
+    const plateFill = isFar ? '#0F172A' : `url(#${uid}-dbGrad)`;
+    const s = dbScale;
+    const shaftHalf = 14.5 + clamp((s - 1) * 3.5, 0, 2.5);
+    const hexPts = '-9.8,-5.7 -5.7,-9.8 5.7,-9.8 9.8,-5.7 9.8,5.7 5.7,9.8 -5.7,9.8 -9.8,5.7';
+    const hexInPts = '-6.9,-4.0 -4.0,-6.9 4.0,-6.9 6.9,-4.0 6.9,4.0 4.0,6.9 -4.0,6.9 -6.9,4.0';
     return (
       <g
         transform={`translate(${hand.x.toFixed(1)} ${hand.y.toFixed(1)}) rotate(${angDeg.toFixed(1)})`}
       >
-        {/* Sculpted 3D rubber hex dumbbell held firmly perpendicular through the palm */}
-        <g transform={`translate(2.5 0) scale(${dbScale.toFixed(2)})`}>
-          {/* Rear beveled rubber hex plate for crisp 3D depth */}
-          <g transform="translate(-4.0 -4.2) scale(0.86)" opacity={isFar ? '0.72' : '0.88'}>
-            <polygon
-              points="-9.6,-5.4 -5.5,-9.6 5.5,-9.6 9.6,-5.4 9.6,5.4 5.5,9.6 -5.5,9.6 -9.6,5.4"
-              fill="#020617"
-              stroke="#0F172A"
-              strokeWidth="1.2"
-            />
+        {/* LAYER 1 (BEHIND HAND): Rear rubber hex plate + steel grip shaft in clear 3D perspective */}
+        <g transform={`translate(7.5 0) rotate(-14) scale(${s.toFixed(2)})`}>
+          {/* Far/upper rubber hex plate clearly peeking above the index edge of the fist */}
+          <g transform={`translate(-1.8 ${(-shaftHalf).toFixed(1)}) scale(0.92)`}>
+            <polygon points={hexPts} fill="#020617" transform="translate(-0.8 1.0)" opacity="0.65" />
+            <polygon points={hexPts} fill={plateFill} stroke="#020617" strokeWidth="1.35" />
+            <polygon points={hexInPts} fill="none" stroke={plateStroke} strokeWidth="1.4" opacity="0.88" />
+            <circle cx="0" cy="0" r="2.8" fill={isFar ? '#64748B' : '#CBD5E1'} stroke="#0F172A" strokeWidth="0.8" />
           </g>
-          {/* Knurled chrome grip shaft + recessed collars */}
+          {/* Knurled chrome handle shaft running cleanly through the gripping hand */}
           <rect
-            x="-4.2"
-            y="-9.2"
-            width="8.4"
-            height="18.4"
-            rx="2.8"
-            fill={isFar ? '#475569' : '#94A3B8'}
+            x="-3.6"
+            y={(-shaftHalf).toFixed(1)}
+            width="7.2"
+            height={(shaftHalf * 2).toFixed(1)}
+            rx="2.6"
+            fill={isFar ? '#64748B' : '#CBD5E1'}
             stroke="#0F172A"
             strokeWidth="0.95"
           />
-          <line x1="-1.5" y1="-7.6" x2="-1.5" y2="7.6" stroke="rgba(255,255,255,0.48)" strokeWidth="0.95" />
-          <line x1="1.8" y1="-7.4" x2="1.8" y2="7.4" stroke="rgba(15,23,42,0.38)" strokeWidth="0.9" />
-          {/* Foreground chamfered rubber hex weight head */}
-          <g transform="translate(2.6 1.2)">
-            <polygon
-              points="-10.0,-5.8 -5.8,-10.0 5.8,-10.0 10.0,-5.8 10.0,5.8 5.8,10.0 -5.8,10.0 -10.0,5.8"
-              fill="#020617"
-              transform="translate(1.2 1.2)"
-              opacity="0.55"
-            />
-            <polygon
-              points="-9.6,-5.5 -5.5,-9.6 5.5,-9.6 9.6,-5.5 9.6,5.5 5.5,9.6 -5.5,9.6 -9.6,5.5"
-              fill={isFar ? '#0F172A' : `url(#${uid}-dbGrad)`}
-              stroke="#020617"
-              strokeWidth="1.35"
-            />
-            <polygon
-              points="-6.8,-3.9 -3.9,-6.8 3.9,-6.8 6.8,-3.9 6.8,3.9 3.9,6.8 -3.9,6.8 -6.8,3.9"
-              fill="none"
-              stroke={plateStroke}
-              strokeWidth="1.45"
-            />
-            <circle cx="0" cy="0" r="3.0" fill={isFar ? '#64748B' : '#E2E8F0'} stroke="#0F172A" strokeWidth="0.85" />
-            <circle cx="-0.9" cy="-0.9" r="1.05" fill="rgba(255,255,255,0.8)" />
-          </g>
+          <line x1="-1.3" y1={(-shaftHalf + 2).toFixed(1)} x2="-1.3" y2={(shaftHalf - 2).toFixed(1)} stroke="rgba(255,255,255,0.58)" strokeWidth="0.95" />
+          <line x1="1.6" y1={(-shaftHalf + 2).toFixed(1)} x2="1.6" y2={(shaftHalf - 2).toFixed(1)} stroke="rgba(15,23,42,0.40)" strokeWidth="0.9" />
+          {/* Anodized teal locking collars framing both sides of the palm */}
+          <rect x="-5.4" y={(-shaftHalf + 4.4).toFixed(1)} width="10.8" height="2.6" rx="0.9" fill="#14B8A6" stroke="#0F766E" strokeWidth="0.55" />
+          <rect x="-5.4" y={(shaftHalf - 7.0).toFixed(1)} width="10.8" height="2.6" rx="0.9" fill="#14B8A6" stroke="#0F766E" strokeWidth="0.55" />
         </g>
 
-        {/* Seamless anatomical hand tightly wrapped around the dumbbell handle */}
+        {/* LAYER 2 (MIDDLE): Seamless anatomical hand tightly wrapped around the dumbbell handle */}
         <g transform={`scale(${hScale.toFixed(2)})`}>
           {/* Wrist & rounded metacarpal palm silhouette */}
           <path
-            d="M -6.2,-3.6 C -3.0,-5.0 2.0,-6.4 6.8,-5.8 C 10.4,-5.4 12.2,-3.2 12.0,0.0 C 11.8,3.4 10.0,5.8 6.4,6.2 C 2.0,6.6 -2.6,5.2 -6.0,3.6 Z"
+            d="M -5.4,-3.6 C -2.2,-5.0 3.0,-6.8 8.8,-6.6 C 13.4,-6.4 16.0,-4.0 16.0,0.0 C 16.0,4.2 13.4,7.0 8.6,7.4 C 3.2,7.8 -1.8,5.6 -5.2,3.6 Z"
             fill={skinFill}
             stroke={skinOutline}
-            strokeWidth="1.02"
+            strokeWidth="0.98"
             strokeLinejoin="round"
           />
           {/* Contact occlusion shadow tucked beneath finger wrap */}
           <path
-            d="M 1.8,-4.8 C 4.2,-5.4 8.2,-4.8 9.2,-3.0 L 9.0,3.8 C 7.6,5.4 3.4,5.6 1.6,4.8 Z"
+            d="M 4.4,-5.4 C 7.8,-6.0 12.6,-5.2 14.0,-3.0 L 13.8,4.4 C 12.0,6.4 7.0,6.6 4.2,5.6 Z"
             fill={skinDeep}
-            opacity="0.22"
+            opacity="0.24"
           />
           {/* 4 sculpted organic tapered fingers curving cleanly over the shaft */}
+          {[
+            { y0: -6.0, y1: -2.4, xTip: 13.6, h: -4.2 },
+            { y0: -2.6, y1: 1.0, xTip: 14.6, h: -0.8 },
+            { y0: 0.8, y1: 4.3, xTip: 13.6, h: 2.5 },
+            { y0: 4.0, y1: 7.0, xTip: 11.4, h: 5.5 },
+          ].map((fg, i) => {
+            const my = (fg.y0 + fg.y1) * 0.5;
+            return (
+              <g key={`db-fg-${i}`}>
+                <path
+                  d={`M 4.2,${fg.y0.toFixed(1)} C 9.4,${(fg.y0 - 0.5).toFixed(1)} ${fg.xTip.toFixed(1)},${(fg.y0 + 0.3).toFixed(1)} ${fg.xTip.toFixed(1)},${my.toFixed(1)} C ${fg.xTip.toFixed(1)},${(fg.y1 - 0.2).toFixed(1)} 9.4,${(fg.y1 + 0.5).toFixed(1)} 4.2,${fg.y1.toFixed(1)} C 3.2,${(my + 0.8).toFixed(1)} 3.2,${(my - 0.8).toFixed(1)} 4.2,${fg.y0.toFixed(1)} Z`}
+                  fill={skinFill}
+                  stroke={crease}
+                  strokeWidth="0.72"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d={`M 6.8,${fg.h.toFixed(1)} L ${(fg.xTip - 2.2).toFixed(1)},${(fg.h + 0.1).toFixed(1)}`}
+                  fill="none"
+                  stroke="rgba(255,255,255,0.38)"
+                  strokeWidth="0.92"
+                  strokeLinecap="round"
+                />
+                <path
+                  d={`M 9.6,${(fg.y0 + 0.6).toFixed(1)} Q 10.2,${my.toFixed(1)} 9.4,${(fg.y1 - 0.6).toFixed(1)}`}
+                  fill="none"
+                  stroke={crease}
+                  strokeWidth="0.58"
+                  opacity="0.50"
+                  strokeLinecap="round"
+                />
+              </g>
+            );
+          })}
+          {/* Shadow cast under locking radial thumb onto knuckles */}
           <path
-            d="M 2.0,-5.4 C 5.8,-5.8 8.4,-4.6 8.4,-2.8 C 8.4,-1.8 6.0,-1.5 2.0,-2.0 Z"
-            fill={skinFill}
-            stroke={crease}
-            strokeWidth="0.72"
-            strokeLinejoin="round"
+            d="M -1.0,-2.8 C 2.0,-5.0 5.0,-5.2 7.4,-4.2 C 9.4,-3.4 11.0,-2.1 10.8,-0.5 C 10.5,1.0 8.2,1.5 6.0,0.5 C 3.8,-0.3 1.6,-1.0 0.0,-1.6 Z"
+            fill={skinDeep}
+            transform="translate(0.5 1.3)"
+            opacity="0.30"
           />
+          {/* Articulated 2-segment thenar pad & locking thumb wrapping snugly across bar */}
           <path
-            d="M 2.4,-2.2 C 6.8,-2.5 9.6,-1.2 9.5,0.5 C 9.4,1.6 6.8,1.8 2.4,1.3 Z"
-            fill={skinFill}
-            stroke={crease}
-            strokeWidth="0.72"
-            strokeLinejoin="round"
-          />
-          <path
-            d="M 2.2,1.1 C 6.2,0.8 8.8,1.8 8.7,3.3 C 8.6,4.2 6.2,4.4 2.2,3.9 Z"
-            fill={skinFill}
-            stroke={crease}
-            strokeWidth="0.72"
-            strokeLinejoin="round"
-          />
-          <path
-            d="M 1.6,3.7 C 4.8,3.6 7.0,4.2 6.9,5.3 C 6.8,6.0 4.8,6.2 1.4,5.7 Z"
-            fill={skinFill}
-            stroke={crease}
-            strokeWidth="0.68"
-            strokeLinejoin="round"
-          />
-          {/* Sculpted thenar pad & locking radial thumb sweeping diagonally across knuckles */}
-          <path
-            d="M -2.2,-4.4 C 1.8,-7.4 7.8,-6.6 7.8,-3.1 C 7.8,-0.5 3.8,0.0 0.2,-1.6 C -1.4,-2.2 -2.6,-3.2 -2.2,-4.4 Z"
+            d="M -2.2,-2.6 C -0.4,-4.8 2.2,-5.8 4.4,-5.2 C 5.8,-4.8 6.8,-4.6 8.2,-4.0 C 10.2,-3.1 11.4,-1.8 11.0,-0.2 C 10.6,1.2 8.2,1.4 6.0,0.5 C 4.2,-0.3 2.8,-0.9 1.2,-1.4 C -0.4,-1.8 -1.8,-1.6 -2.2,-2.6 Z"
             fill={skinFill}
             stroke={skinOutline}
-            strokeWidth="0.96"
+            strokeWidth="0.92"
             strokeLinejoin="round"
           />
-          {/* Knuckle crest specular highlights & subtle tendon creases */}
           <path
-            d="M 0.8,-4.5 Q 4.4,-5.4 6.8,-3.5 M 4.2,-0.8 L 7.8,-0.5 M 4.0,2.2 L 7.2,2.4 M 3.0,4.7 L 5.6,4.9"
+            d="M 0.8,-3.8 Q 3.8,-4.7 6.0,-3.7 M 7.0,-3.3 Q 9.0,-2.5 10.0,-1.0"
             fill="none"
             stroke="rgba(255,255,255,0.38)"
-            strokeWidth="0.92"
+            strokeWidth="0.95"
             strokeLinecap="round"
           />
           <path
-            d="M -3.8,-2.2 Q -2.6,0.2 -3.6,2.6"
+            d="M 1.4,-4.3 Q 2.0,-2.9 1.3,-1.5 M 5.6,-4.5 Q 6.2,-2.2 5.2,-0.2 M -2.8,-1.8 Q -1.6,0.6 -2.6,3.2"
             fill="none"
             stroke={skinDeep}
-            strokeWidth="0.72"
-            opacity="0.42"
+            strokeWidth="0.66"
+            opacity="0.46"
             strokeLinecap="round"
           />
+        </g>
+
+        {/* LAYER 3 (IN FRONT OF HAND): Near rubber hex plate clearly visible below the pinky edge — never swallowed by the hand! */}
+        <g transform={`translate(7.5 0) rotate(-14) scale(${s.toFixed(2)})`}>
+          <g transform={`translate(1.8 ${shaftHalf.toFixed(1)}) scale(1.0)`}>
+            <polygon points={hexPts} fill="#020617" transform="translate(1.1 1.2)" opacity="0.58" />
+            <polygon points={hexPts} fill={plateFill} stroke="#020617" strokeWidth="1.35" />
+            <polygon points={hexInPts} fill="none" stroke={plateStroke} strokeWidth="1.5" />
+            <circle cx="0" cy="0" r="3.0" fill={isFar ? '#64748B' : '#E2E8F0'} stroke="#0F172A" strokeWidth="0.85" />
+            <circle cx="-0.9" cy="-0.9" r="1.05" fill="rgba(255,255,255,0.82)" />
+          </g>
         </g>
       </g>
     );
@@ -1221,7 +1503,7 @@ const SportsSideView: React.FC<SportsSideViewProps> = ({
   return (
     <div className={`relative flex flex-col items-center justify-end select-none ${className}`}>
       <svg
-        viewBox="20 -72 300 574"
+        viewBox="30 -51 312 547"
         className="h-full max-h-full w-auto"
         role="img"
         aria-label={`Vista lateral: ${def.name}`}
@@ -1678,31 +1960,65 @@ const SportsSideView: React.FC<SportsSideViewProps> = ({
           </g>
         </g>
 
-        {/* SCULPTED NECK & ANATOMICAL SIDE-PROFILE HEAD */}
-        <g>
-          {/* Tapered anatomical neck (wider at trapezius base, slightly forward-slanted) */}
+        {/* SCULPTED SLENDER NECK aligned seamlessly with torso tilt & thorax top (zero base beak!) */}
+        <g transform={`translate(${neckBase.x.toFixed(1)} ${neckBase.y.toFixed(1)}) rotate(${pose.torsoAngleDeg.toFixed(1)})`}>
+          {/* Seamless skin fill blends invisibly onto bare chest (sport top) or seats cleanly into shirt collar */}
           <path
-            d={`M ${(neckBase.x - 10).toFixed(1)},${(neckBase.y + 4).toFixed(1)} C ${(neckBase.x - 8).toFixed(1)},${(neckBase.y - 10).toFixed(1)} ${(neckTop.x - 8.5).toFixed(1)},${(neckTop.y - 4).toFixed(1)} ${(neckTop.x - 8).toFixed(1)},${(neckTop.y - 6).toFixed(1)} L ${(neckTop.x + 8.5).toFixed(1)},${(neckTop.y - 6).toFixed(1)} C ${(neckTop.x + 9).toFixed(1)},${(neckTop.y + 2).toFixed(1)} ${(neckBase.x + 11).toFixed(1)},${(neckBase.y + 2).toFixed(1)} Z`}
+            d={
+              isMale
+                ? 'M -6.8,1.2 C -6.0,-1.6 -5.8,-4.5 -5.8,-9.0 L -5.8,-24.0 L 5.6,-24.0 L 5.6,-9.0 C 5.8,-4.2 6.2,-1.4 7.0,1.2 C 2.8,2.4 -2.6,2.4 -6.8,1.2 Z'
+                : isSportTop
+                  ? 'M -7.4,3.8 C -5.8,1.0 -4.8,-3.0 -4.8,-9.2 L -4.8,-24.0 L 4.4,-24.0 L 4.4,-9.2 C 4.6,-2.6 5.8,1.0 7.4,3.6 C 2.6,4.6 -2.6,4.6 -7.4,3.8 Z'
+                  : 'M -5.6,1.2 C -5.0,-1.4 -4.8,-4.6 -4.8,-9.2 L -4.8,-24.0 L 4.4,-24.0 L 4.4,-9.2 C 4.6,-4.4 5.0,-1.4 5.8,1.2 C 2.2,2.4 -2.2,2.4 -5.6,1.2 Z'
+            }
             fill={`url(#${uid}-skinGrad)`}
-            stroke={skinOutline}
-            strokeWidth="1.05"
           />
-          {/* Soft sternocleidomastoid muscle contour & cast shadow under jaw */}
+          {/* Open left (nape) & right (throat) contour strokes ONLY — NO hard stroke across chest/base! */}
           <path
-            d={`M ${(neckTop.x - 4).toFixed(1)},${(neckTop.y - 2).toFixed(1)} Q ${(neckBase.x - 1).toFixed(1)},${((neckBase.y + neckTop.y) * 0.5).toFixed(1)} ${(neckBase.x + 5).toFixed(1)},${(neckBase.y + 1).toFixed(1)}`}
+            d={
+              isMale
+                ? 'M -6.8,1.6 C -5.9,-1.8 -5.8,-6.5 -5.8,-24.0 M 7.2,1.4 C 5.9,-1.8 5.6,-6.5 5.6,-24.0'
+                : 'M -5.8,1.4 C -4.9,-2.0 -4.8,-6.5 -4.8,-24.0 M 6.2,1.2 C 4.7,-2.0 4.4,-6.5 4.4,-24.0'
+            }
             fill="none"
-            stroke={skinShade}
-            strokeWidth="2.2"
-            opacity="0.52"
+            stroke={skinOutline}
+            strokeWidth="1.0"
             strokeLinecap="round"
           />
-          <ellipse
-            cx={(neckTop.x + 2).toFixed(1)}
-            cy={(neckTop.y - 1).toFixed(1)}
-            rx="9"
-            ry="4.2"
+          {/* Subtle submental shadow tucked cleanly beneath chin inside the slender neck */}
+          <path
+            d={
+              isMale
+                ? 'M -5.2,-23.0 C -1.8,-17.8 2.4,-15.6 5.2,-17.8 L 5.2,-23.5 Z'
+                : 'M -4.2,-23.0 C -1.4,-18.2 1.8,-16.2 4.1,-18.2 L 4.1,-23.5 Z'
+            }
             fill={skinDeep}
-            opacity="0.34"
+            opacity="0.30"
+          />
+          {/* Delicate sternocleidomastoid (SCM) diagonal contour running from behind ear to clavicle */}
+          <path
+            d={
+              isMale
+                ? 'M -3.2,-19.0 C -1.2,-12.5 1.0,-6.5 3.6,-1.0'
+                : 'M -2.6,-19.0 C -1.0,-12.5 0.8,-6.8 3.0,-1.2'
+            }
+            fill="none"
+            stroke={skinShade}
+            strokeWidth="1.45"
+            opacity="0.44"
+            strokeLinecap="round"
+          />
+          {/* Soft anterior throat highlight */}
+          <path
+            d={
+              isMale
+                ? 'M 0.8,-15.5 Q 2.8,-8.8 4.2,-2.2'
+                : 'M 0.6,-15.5 Q 2.2,-9.0 3.4,-2.4'
+            }
+            fill="none"
+            stroke="rgba(255,255,255,0.24)"
+            strokeWidth="1.0"
+            strokeLinecap="round"
           />
         </g>
 
@@ -1831,16 +2147,16 @@ const SportsSideView: React.FC<SportsSideViewProps> = ({
             </g>
           )}
 
-          {/* Harmonious continuous side-profile head/face silhouette (no bumps or ledges!) */}
+          {/* Harmonious continuous side-profile head/face silhouette with defined chin & sculpted gonial angle */}
           <path
             d={
               isMale
-                ? 'M -20,-4 C -21,-22 -8,-30 6,-29 C 16,-28 21,-21 21,-13 C 21,-10 21,-7 22,-4 L 27.6,3.4 C 28.4,4.8 27.6,6.4 25.4,6.6 L 22.0,6.6 C 21.8,8.4 22.4,9.8 23.2,11.0 C 23.6,11.8 22.6,13.0 21.6,13.4 C 22.4,14.6 22.0,16.2 20.6,16.8 C 20.8,19.4 19.6,23.2 15.8,24.4 C 10.6,25.6 2.8,23.6 -4.5,19.2 C -12.6,14.2 -19.2,7.2 -20,-4 Z'
-                : 'M -19,-4 C -20,-21 -7,-29 6,-28 C 15,-27 20,-20 20,-12 C 20,-9 20,-6.5 21,-3.8 L 26.2,3.2 C 27.0,4.6 26.2,6.0 24.0,6.2 L 21.0,6.2 C 20.8,8.0 21.6,9.4 22.4,10.6 C 22.8,11.4 21.8,12.5 20.8,13.0 C 21.5,14.2 21.0,15.8 19.6,16.4 C 19.6,19.0 18.2,22.4 14.4,23.6 C 9.4,24.6 2.0,22.4 -4.8,18.2 C -12.4,13.5 -18.2,6.8 -19,-4 Z'
+                ? 'M -20,-4 C -21,-22 -8,-30 6,-29 C 16,-28 21,-21 21,-13 C 21,-10 21,-7 22,-4 L 27.6,3.4 C 28.4,4.8 27.6,6.4 25.4,6.6 L 22.0,6.6 C 21.8,8.4 22.4,9.8 23.2,11.0 C 23.6,11.8 22.6,13.0 21.6,13.4 C 22.4,14.6 22.0,16.2 20.6,16.8 C 21.0,19.8 19.6,23.6 15.8,24.6 C 11.4,25.2 4.6,23.2 -3.4,19.2 C -6.8,17.5 -9.0,15.6 -11.4,13.4 C -15.8,9.4 -19.2,4.2 -20,-4 Z'
+                : 'M -19,-4 C -20,-21 -7,-29 6,-28 C 15,-27 20,-20 20,-12 C 20,-9 20,-6.5 21,-3.8 L 26.2,3.2 C 27.0,4.6 26.2,6.0 24.0,6.2 L 21.0,6.2 C 20.8,8.0 21.6,9.4 22.4,10.6 C 22.8,11.4 21.8,12.5 20.8,13.0 C 21.5,14.2 21.0,15.8 19.6,16.4 C 19.8,19.4 18.2,22.8 14.4,23.8 C 10.2,24.4 3.6,22.2 -3.6,18.0 C -6.8,16.1 -8.8,14.2 -11.2,12.0 C -15.4,8.2 -18.3,3.8 -19,-4 Z'
             }
             fill={`url(#${uid}-headSkinGrad)`}
             stroke={skinOutline}
-            strokeWidth="1.12"
+            strokeWidth="1.15"
             strokeLinejoin="round"
           />
 
@@ -1864,14 +2180,44 @@ const SportsSideView: React.FC<SportsSideViewProps> = ({
             strokeLinecap="round"
           />
 
-          {/* Subtle mandibular jawline shadow */}
+          {/* Crisp sculpted mandibular contour, gonial angle & rising ramus connecting cleanly to ear */}
           <path
-            d="M -6,15.8 C 2,20.2 10.5,21.8 15.8,20.8"
+            d={
+              isMale
+                ? 'M -6.4,8.2 C -6.0,12.2 -5.8,15.6 -3.8,17.8 C 1.8,21.0 9.6,23.0 15.8,22.4'
+                : 'M -6.2,7.8 C -5.8,11.6 -5.4,14.6 -3.6,16.8 C 1.4,19.8 8.8,21.8 14.4,21.4'
+            }
             fill="none"
             stroke={skinShade}
             strokeWidth="2.0"
-            opacity="0.5"
+            opacity="0.52"
             strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <path
+            d={
+              isMale
+                ? 'M -5.8,8.4 C -5.4,12.0 -5.2,15.0 -3.4,17.2 C 2.0,20.4 9.8,22.2 15.8,21.6'
+                : 'M -5.6,8.0 C -5.2,11.4 -4.9,14.0 -3.2,16.2 C 1.6,19.2 8.8,21.0 14.4,20.6'
+            }
+            fill="none"
+            stroke="rgba(255,255,255,0.28)"
+            strokeWidth="0.95"
+            strokeLinecap="round"
+          />
+          {/* Crisp fine jawline-to-ear anatomical ink edge separating cheek from neck */}
+          <path
+            d={
+              isMale
+                ? 'M -6.6,7.6 C -6.2,11.8 -6.0,15.4 -4.2,18.0 C 1.8,21.8 10.0,24.2 15.8,24.2'
+                : 'M -6.4,7.2 C -6.0,11.2 -5.7,14.4 -4.0,17.0 C 1.4,20.6 9.0,22.8 14.6,23.2'
+            }
+            fill="none"
+            stroke={skinOutline}
+            strokeWidth="0.88"
+            opacity="0.72"
+            strokeLinecap="round"
+            strokeLinejoin="round"
           />
 
           {/* Optional male facial hair stubble / short trimmed beard contour */}
@@ -2028,26 +2374,68 @@ const SportsSideView: React.FC<SportsSideViewProps> = ({
             strokeLinecap="round"
           />
 
-          {/* Detailed Anatomical Ear (outer helix, inner antihelix, concha hollow, tragus & lobe) */}
-          <g transform="translate(-5.8 2.4)">
+          {/* Detailed Anatomical Ear oriented accurately for right-facing profile (helix rim BACK/-X, tragus FRONT/+X) */}
+          <g transform={`translate(${isMale ? '-7.0' : '-6.6'} 1.2)`}>
+            {/* Soft cast shadow behind ear separating ear cleanly from hair & neck */}
             <path
-              d="M -2.4,-6.2 C 0.8,-7.8 4.4,-5.4 4.2,-1.0 C 4.0,3.2 2.2,6.4 -0.8,6.6 C -3.0,6.8 -4.4,4.8 -3.8,2.6 C -3.2,0.8 -4.6,-4.2 -2.4,-6.2 Z"
-              fill={skinMid}
-              stroke={skinOutline}
-              strokeWidth="0.95"
+              d="M 1.4,-5.6 C -1.4,-7.8 -5.4,-5.8 -5.6,-0.6 C -5.8,4.0 -3.2,7.6 -0.2,7.8 C 2.0,7.9 3.0,6.2 2.4,4.2"
+              fill={skinDeep}
+              transform="translate(-1.0 0.9)"
+              opacity="0.30"
             />
-            {/* Antihelix curve + concha recess shadow */}
+            {/* Outer ear shell: rounded posterior helix (LEFT/-X), fleshy lobe, straight anterior cheek edge */}
             <path
-              d="M -0.8,-4.2 C 1.4,-4.4 2.4,-2.2 2.0,0.8 C 1.6,3.2 0.2,4.4 -1.2,4.2"
+              d="M 1.8,-4.6 C 0.2,-7.0 -4.2,-6.8 -5.2,-2.4 C -6.0,1.2 -4.4,4.4 -2.8,6.2 C -1.6,7.6 0.6,7.8 1.6,6.2 C 2.2,5.2 2.2,3.4 2.4,2.0 C 2.8,1.2 2.8,0.2 2.0,-0.4 C 1.8,-1.6 2.0,-3.2 1.8,-4.6 Z"
+              fill={`url(#${uid}-skinGrad)`}
+              stroke={skinOutline}
+              strokeWidth="1.0"
+              strokeLinejoin="round"
+            />
+            {/* Outer helix rolled rim highlight */}
+            <path
+              d="M 0.2,-5.0 C -2.8,-5.4 -4.6,-3.2 -4.4,0.2 C -4.2,2.6 -3.2,4.4 -2.2,5.2"
               fill="none"
-              stroke={skinDeep}
-              strokeWidth="0.95"
-              opacity="0.58"
+              stroke="rgba(255,255,255,0.34)"
+              strokeWidth="1.05"
               strokeLinecap="round"
             />
-            <ellipse cx="0.2" cy="0.6" rx="1.3" ry="1.9" fill={skinDeep} opacity="0.34" />
+            {/* Sculpted antihelix ridge & deep inner concha shadow bowl */}
+            <path
+              d="M 0.2,-3.4 C -2.2,-3.4 -3.2,-1.4 -2.8,1.2 C -2.5,3.0 -1.2,4.0 0.4,3.8"
+              fill="none"
+              stroke={skinDeep}
+              strokeWidth="1.0"
+              opacity="0.62"
+              strokeLinecap="round"
+            />
+            <path
+              d="M -1.8,-1.6 Q -2.2,0.4 -1.4,2.0"
+              fill="none"
+              stroke={skinShade}
+              strokeWidth="0.9"
+              opacity="0.52"
+              strokeLinecap="round"
+            />
+            <ellipse cx="0.2" cy="1.2" rx="1.45" ry="2.0" fill={skinDeep} opacity="0.38" />
+            {/* Anterior tragus bump & delicate earlobe crease */}
+            <path
+              d="M 1.4,-0.2 C 2.4,0.4 2.4,2.0 1.2,2.4"
+              fill="none"
+              stroke={skinOutline}
+              strokeWidth="0.82"
+              strokeLinecap="round"
+            />
+            <path
+              d="M -1.0,4.6 Q 0.4,4.8 1.2,3.8"
+              fill="none"
+              stroke={skinDeep}
+              strokeWidth="0.62"
+              opacity="0.48"
+              strokeLinecap="round"
+            />
+            {/* Clean earlobe attachment blending gently down into jaw ramus */}
             {!isMale && (
-              <circle cx="-1.2" cy="5.4" r="1.45" fill="#FDE68A" stroke="#92400E" strokeWidth="0.5" />
+              <circle cx="-0.2" cy="5.8" r="1.4" fill="#FDE68A" stroke="#92400E" strokeWidth="0.52" />
             )}
           </g>
         </g>
@@ -2160,14 +2548,21 @@ const SportsSideView: React.FC<SportsSideViewProps> = ({
             strokeWidth="1.6"
             strokeLinecap="round"
           />
-          {/* Subtle elbow flexion cue dot */}
-          <circle
+          {/* Soft seamless skin blend over elbow joint (replaces hard dot for natural anatomy) */}
+          <ellipse
             cx={nearArmIK.joint.x}
             cy={nearArmIK.joint.y}
-            r="2.0"
-            fill="rgba(45,212,191,0.65)"
-            stroke="rgba(15,23,42,0.5)"
-            strokeWidth="0.7"
+            rx={foreArmR0 * 0.92}
+            ry={foreArmR0 * 0.92}
+            fill={`url(#${uid}-skinGrad)`}
+            opacity="0.72"
+          />
+          <circle
+            cx={nearArmIK.joint.x + 0.4}
+            cy={nearArmIK.joint.y + 0.4}
+            r={foreArmR0 * 0.42}
+            fill={skinShade}
+            opacity="0.16"
           />
           {usesDumbbells
             ? renderDumbbell(nearArmIK.end, nearArmIK.joint, false)

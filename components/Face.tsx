@@ -33,6 +33,7 @@ import {
   SPORTS_EXERCISE_MAP,
   buildWorkoutPlan,
   computeSportsExerciseFrame,
+  computeSportsRestFrame,
   getExerciseDumbbellScale,
   type SportsExerciseFrame,
 } from '../utils/sportsRepertoire';
@@ -2686,8 +2687,7 @@ const Face: React.FC<FaceProps> = ({
       // Pace non-speaking avatars to ~22fps JS physics so the speaking reporter keeps uninterrupted 60fps lip-sync headroom
       const isSportsLoopActive =
         bodyMetricsConfigRef.current.modality === 'sports-trainer' &&
-        (bodyMetricsConfigRef.current.sportsTrainerConfig?.isSimulating !== false) &&
-        (bodyMetricsConfigRef.current.sportsTrainerConfig?.activeExercise ?? DEFAULT_SPORTS_TRAINER_CONFIG.activeExercise) !== 'rest';
+        (bodyMetricsConfigRef.current.sportsTrainerConfig?.isSimulating !== false);
       const isSpeakingFrame =
         useSyncedTimeline ||
         curStatus === AgentStatus.SPEAKING ||
@@ -4488,20 +4488,34 @@ const Face: React.FC<FaceProps> = ({
         }
       }
 
-      // Live Sports Trainer / Personal Mode full-body exercise engine
+      // Live Sports Trainer / Personal Mode full-body exercise & recovery-stretch engine
       const sr = sportsRuntimeRef.current;
-      const isSportsTrainerActive =
+      const isSportsModalitySim =
         curBodyCfg.modality === 'sports-trainer' &&
-        (curBodyCfg.sportsTrainerConfig?.isSimulating !== false) &&
-        (curBodyCfg.sportsTrainerConfig?.activeExercise ?? DEFAULT_SPORTS_TRAINER_CONFIG.activeExercise) !== 'rest';
+        (curBodyCfg.sportsTrainerConfig?.isSimulating !== false);
+      const isSportsRestMode =
+        isSportsModalitySim &&
+        (curBodyCfg.sportsTrainerConfig?.activeExercise ?? DEFAULT_SPORTS_TRAINER_CONFIG.activeExercise) === 'rest';
+      const isSportsTrainerActive = isSportsModalitySim && !isSportsRestMode;
       let sportsFrame: SportsExerciseFrame | null = null;
-      const sportsTargetBlend = isSportsTrainerActive ? 1 : 0;
-      sr.blend = dtLerp(sr.blend, sportsTargetBlend, isSportsTrainerActive ? 0.26 : 0.14);
-      if (sr.blend < 0.004 && !isSportsTrainerActive) {
+      const sportsTargetBlend = isSportsModalitySim ? 1 : 0;
+      sr.blend = dtLerp(sr.blend, sportsTargetBlend, isSportsTrainerActive ? 0.26 : isSportsRestMode ? 0.16 : 0.14);
+      if (sr.blend < 0.004 && !isSportsModalitySim) {
         sr.blend = 0;
         sr.showDumbbells = false;
       }
-      if (isSportsTrainerActive) {
+      if (isSportsRestMode) {
+        const sCfg = curBodyCfg.sportsTrainerConfig ?? DEFAULT_SPORTS_TRAINER_CONFIG;
+        const sKey = `${sCfg.level}|${sCfg.goal}|rest`;
+        if (sr.lastExerciseKey !== sKey) {
+          sr.lastExerciseKey = sKey;
+          sr.startedAt = performance.now();
+        }
+        sr.showDumbbells = false;
+        sr.dumbbellScale = 1;
+        const elapsedSec = Math.max(0, (performance.now() - sr.startedAt) / 1000);
+        sportsFrame = computeSportsRestFrame(elapsedSec, curBodyCfg.gender === 'male');
+      } else if (isSportsTrainerActive) {
         const sCfg = curBodyCfg.sportsTrainerConfig ?? DEFAULT_SPORTS_TRAINER_CONFIG;
         const propEx = resolvedSportsExRef.current;
         const sKey = `${sCfg.level}|${sCfg.goal}|${sCfg.activeExercise}|${propEx ?? ''}`;
@@ -4677,7 +4691,7 @@ const Face: React.FC<FaceProps> = ({
                         { pose: 'hand-on-thigh-right', weight: 0.07 },
                         { pose: 'hand-on-thigh-left', weight: 0.06 },
                         { pose: 'contrapposto', weight: 0.06 },
-                        { pose: 'hands-clasped', weight: 0.04 },
+                        { pose: 'hands-clasped', weight: 0.14 },
                         { pose: 'hand-on-hip-left', weight: 0.02 },
                       ]);
             const restingPool = allResting.filter(item => item.pose !== rpe.autoPose);
@@ -10850,10 +10864,10 @@ const Face: React.FC<FaceProps> = ({
       { t: 0.75, x: -24, y: 12, w: 348, h: 660 },
       {
         t: 1,
-        x: config.modality === 'sports-trainer' ? -128 : -58,
-        y: config.modality === 'sports-trainer' ? -64 : 12,
-        w: config.modality === 'sports-trainer' ? 556 : 416,
-        h: config.modality === 'sports-trainer' ? 1114 : 1068,
+        x: config.modality === 'sports-trainer' ? -106 : -24,
+        y: config.modality === 'sports-trainer' ? -22 : 24,
+        w: config.modality === 'sports-trainer' ? 512 : 348,
+        h: config.modality === 'sports-trainer' ? 1062 : 1020,
       },
     ];
     let a = stops[0];
@@ -10867,8 +10881,8 @@ const Face: React.FC<FaceProps> = ({
     }
     const localT = b.t > a.t ? (effectiveCamT - a.t) / (b.t - a.t) : 0;
     const fullHeightWeight = clamp((effectiveCamT - 0.42) / 0.35, 0, 1);
-    const topMult = isSportsFull ? 520 : 975;
-    const sideMult = isSportsFull ? 105 : 140;
+    const topMult = isSportsFull ? 440 : 820;
+    const sideMult = isSportsFull ? 80 : 105;
     const extraTopSvg = Math.max(0, (refMaxHeight - 1) * topMult) * fullHeightWeight;
     const extraSideSvg = Math.max(0, (refMaxHeight - 1) * sideMult) * fullHeightWeight;
     const x = lerp(a.x, b.x, localT) - extraSideSvg;

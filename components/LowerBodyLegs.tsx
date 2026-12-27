@@ -900,25 +900,31 @@ const LowerBodyLegsInner: React.FC<LowerBodyLegsProps> = ({
           </g>
         )}
 
-        {/* Crisp Contact Ambient Occlusion directly under each planted foot sole */}
-        <g>
-          <ellipse
-            cx={leftFloorLocal.x + legPoseState.leftFootTurn * 8}
-            cy={leftFloorLocal.y + 1.2}
-            rx={21 + Math.abs(legPoseState.leftFootTurn) * 7 - legPoseState.leftHeelLift * 4}
-            ry={4.8}
-            fill="#060911"
-            opacity={contactOpacity}
-          />
-          <ellipse
-            cx={rightFloorLocal.x + legPoseState.rightFootTurn * 8}
-            cy={rightFloorLocal.y + 1.2}
-            rx={21 + Math.abs(legPoseState.rightFootTurn) * 7 - legPoseState.rightHeelLift * 4}
-            ry={4.8}
-            fill="#060911"
-            opacity={contactOpacity}
-          />
-        </g>
+        {/* Crisp Contact Ambient Occlusion directly under each foot (shrinks & fades as foot lifts off the floor) */}
+        {(() => {
+          const liftL = Math.max(0, Math.min(1, (leftFloorLocal.y - leftAnkleLocal.y - 54) / 140));
+          const liftR = Math.max(0, Math.min(1, (rightFloorLocal.y - rightAnkleLocal.y - 54) / 140));
+          return (
+            <g>
+              <ellipse
+                cx={leftFloorLocal.x + legPoseState.leftFootTurn * 8}
+                cy={leftFloorLocal.y + 1.2}
+                rx={(21 + Math.abs(legPoseState.leftFootTurn) * 7 - legPoseState.leftHeelLift * 4) * (1 - liftL * 0.42)}
+                ry={4.8 * (1 - liftL * 0.35)}
+                fill="#060911"
+                opacity={contactOpacity * (1 - liftL * 0.72)}
+              />
+              <ellipse
+                cx={rightFloorLocal.x + legPoseState.rightFootTurn * 8}
+                cy={rightFloorLocal.y + 1.2}
+                rx={(21 + Math.abs(legPoseState.rightFootTurn) * 7 - legPoseState.rightHeelLift * 4) * (1 - liftR * 0.42)}
+                ry={4.8 * (1 - liftR * 0.35)}
+                fill="#060911"
+                opacity={contactOpacity * (1 - liftR * 0.72)}
+              />
+            </g>
+          );
+        })()}
       </g>
     );
   }
@@ -980,6 +986,9 @@ const LowerBodyLegsInner: React.FC<LowerBodyLegsProps> = ({
   const leftMidCurveOut = (isFeminine ? 2.0 : 0.9) + turnFrac * (isFeminine ? 3.2 : 1.8);
   const rightMidCurveOut = (isFeminine ? 2.0 : 0.9) + turnFrac * (isFeminine ? 3.2 : 1.8);
 
+  const leftSoleY = Math.min(leftFloorLocal.y, leftAnkleLocal.y + 54) - farLiftL;
+  const rightSoleY = Math.min(rightFloorLocal.y, rightAnkleLocal.y + 54) - farLiftR;
+
   const leftLeg = buildLegGeometry(
     'left',
     leftHipCenter,
@@ -989,7 +998,7 @@ const LowerBodyLegsInner: React.FC<LowerBodyLegsProps> = ({
     pelvisCrotchY,
     { x: leftKneeLocal.x, y: leftKneeLocal.y - farLiftL * 0.45 },
     { x: leftAnkleLocal.x, y: leftAnkleLocal.y - farLiftL },
-    leftFloorLocal.y - farLiftL,
+    leftSoleY,
     thighHalfWL,
     kneeHalfWL,
     calfHalfWL,
@@ -1011,7 +1020,7 @@ const LowerBodyLegsInner: React.FC<LowerBodyLegsProps> = ({
     pelvisCrotchY,
     { x: rightKneeLocal.x, y: rightKneeLocal.y - farLiftR * 0.45 },
     { x: rightAnkleLocal.x, y: rightAnkleLocal.y - farLiftR },
-    rightFloorLocal.y - farLiftR,
+    rightSoleY,
     thighHalfWR,
     kneeHalfWR,
     calfHalfWR,
